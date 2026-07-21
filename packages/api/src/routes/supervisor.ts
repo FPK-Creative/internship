@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
-import type { LogbookReviewInput } from "@logbook/shared";
-import { internships, logbookEntries } from "@logbook/shared";
+import type { LogbookReviewInput, MentorStudentSummary } from "@logbook/shared";
+import { internships, logbookEntries, users } from "@logbook/shared";
 import type { Env } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAnyRole, requireAuth } from "../middleware";
@@ -42,6 +42,37 @@ supervisorRoutes.get("/logbook", async (c) => {
   const items = await getAllLogbooks(db);
   const logbooks = assignedIds ? items.filter((item) => assignedIds.includes(item.siswaId)) : items;
   return c.json({ logbooks });
+});
+
+supervisorRoutes.get("/students", async (c) => {
+  const db = c.get("db");
+  const assignedIds = await getAssignedSiswaIds(c);
+  const [allLogbooks, allAttendance, userRows] = await Promise.all([
+    getAllLogbooks(db),
+    getAllAttendance(db),
+    db.select().from(users),
+  ]);
+
+  const studentRows = userRows.filter((row) =>
+    row.peran === "siswa" && (!assignedIds || assignedIds.includes(row.id)),
+  );
+
+  const students: MentorStudentSummary[] = studentRows.map((row) => {
+    const studentLogbooks = allLogbooks.filter((item) => item.siswaId === row.id);
+    const latestAttendance = allAttendance.find((item) => item.siswaId === row.id) ?? null;
+    return {
+      siswaId: row.id,
+      nama: row.nama,
+      email: row.email,
+      sekolah: row.sekolah,
+      perusahaan: row.perusahaan,
+      pendingLogbooks: studentLogbooks.filter((item) => item.status === "pending").length,
+      latestAttendanceAt: latestAttendance?.waktu ?? null,
+      latestAttendanceValid: latestAttendance?.statusValid ?? null,
+    };
+  });
+
+  return c.json({ students });
 });
 
 supervisorRoutes.patch("/logbook/:id", async (c) => {

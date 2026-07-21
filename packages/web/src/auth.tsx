@@ -1,12 +1,13 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import { api } from "./api";
-import type { SafeUser, AuthResponse } from "@logbook/shared";
+import type { SafeUser, AuthResponse, ProfileUpdateInput, ProfileUpdateResponse } from "@logbook/shared";
 
 type AuthContextType = {
   user: SafeUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateProfile: (input: ProfileUpdateInput) => Promise<SafeUser>;
 };
 
 const AuthContext = createContext<AuthContextType>(null!);
@@ -34,7 +35,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  return <AuthContext.Provider value={{ user, loading, login, logout }}>{children}</AuthContext.Provider>;
+  const updateProfile = useCallback(async (input: ProfileUpdateInput) => {
+    const data = await api<ProfileUpdateResponse>("/api/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  return <AuthContext.Provider value={{ user, loading, login, logout, updateProfile }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

@@ -5,10 +5,13 @@ import { Dashboard } from "./Dashboard";
 import { Logbook } from "./Logbook";
 import { Attendance } from "./Attendance";
 import { Supervisor } from "./Supervisor";
+import { ToastProvider } from "./toast";
+import { ProfileDialog } from "./ProfileDialog";
 
 function Content() {
   const { user, loading, logout } = useAuth();
   const [tab, setTab] = useState<"ringkasan" | "catatan" | "presensi">("ringkasan");
+  const [profileOpen, setProfileOpen] = useState(false);
 
   if (loading) return (
     <div className="app" style={{ padding: 40, textAlign: "center", color: "#9CA3AF" }}>
@@ -31,7 +34,10 @@ function Content() {
               <p className="org">{user.sekolah || "Siswa Magang"} &middot; FPK Creative</p>
             </div>
           </div>
-          <button className="logout-btn" onClick={logout}>Keluar</button>
+          <div className="header-actions">
+            <button className="logout-btn" onClick={() => setProfileOpen(true)}>Profile</button>
+            <button className="logout-btn" onClick={logout}>Keluar</button>
+          </div>
         </div>
 
         <nav className="tabs" role="tablist">
@@ -44,6 +50,7 @@ function Content() {
         {tab === "ringkasan" && <Dashboard />}
         {tab === "catatan" && <Logbook />}
         {tab === "presensi" && <Attendance />}
+        <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
       </div>
     );
   }
@@ -60,9 +67,13 @@ function Content() {
             <p className="org">{user.peran === "admin" ? "Administrator" : "Pembimbing Lapangan"} &middot; FPK Creative</p>
           </div>
         </div>
-        <button className="logout-btn" onClick={logout}>Keluar</button>
+        <div className="header-actions">
+          <button className="logout-btn" onClick={() => setProfileOpen(true)}>Profile</button>
+          <button className="logout-btn" onClick={logout}>Keluar</button>
+        </div>
       </div>
       <Supervisor user={user} />
+      <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
       <footer className="note" style={{ borderTop: "1px solid var(--line)", padding: "14px 24px 22px", fontSize: 11, color: "var(--ink-faint)" }}>
         {user.peran === "admin"
           ? "Kelola data master, review aktivitas siswa, dan jaga integritas data relasional."
@@ -73,5 +84,5 @@ function Content() {
 }
 
 export function App() {
-  return <AuthProvider><Content /></AuthProvider>;
+  return <ToastProvider><AuthProvider><Content /></AuthProvider></ToastProvider>;
 }

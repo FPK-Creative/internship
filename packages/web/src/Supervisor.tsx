@@ -7,12 +7,14 @@ import type {
   AdminOverview,
   AdminUser,
   EntryStatus,
+  MentorStudentSummary,
   OfficeRecord,
   SafeUser,
 } from "@logbook/shared";
+import { useToast } from "./toast";
 
 type BackofficeTab = "overview" | "users" | "internships" | "offices" | "attendance" | "logbook";
-type MentorTab = "logbook" | "attendance";
+type MentorTab = "students" | "logbook" | "attendance";
 type DeleteDialogState = {
   path: string;
   label: string;
@@ -31,6 +33,7 @@ const ADMIN_TABS: Array<{ id: BackofficeTab; label: string }> = [
 ];
 
 const MENTOR_TABS: Array<{ id: MentorTab; label: string }> = [
+  { id: "students", label: "Siswa" },
   { id: "logbook", label: "Logbook" },
   { id: "attendance", label: "Presensi" },
 ];
@@ -97,16 +100,19 @@ function metric(label: string, value: number, tone?: "warn") {
 }
 
 export function Supervisor({ user }: { user: SafeUser }) {
+  const { pushToast } = useToast();
   const isAdmin = user.peran === "admin";
-  const [tab, setTab] = useState<BackofficeTab | MentorTab>(isAdmin ? "overview" : "logbook");
+  const [tab, setTab] = useState<BackofficeTab | MentorTab>(isAdmin ? "overview" : "students");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
 
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [mentorLogbooks, setMentorLogbooks] = useState<AdminLogbookRecord[]>([]);
   const [mentorAttendance, setMentorAttendance] = useState<AdminAttendanceRecord[]>([]);
+  const [mentorStudents, setMentorStudents] = useState<MentorStudentSummary[]>([]);
 
   const [userEditorOpen, setUserEditorOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
@@ -129,30 +135,36 @@ export function Supervisor({ user }: { user: SafeUser }) {
         const data = await api<AdminOverview>("/api/admin/overview");
         setOverview(data);
       } else {
-        const [logbookRes, attendanceRes] = await Promise.all([
+        const [logbookRes, attendanceRes, studentRes] = await Promise.all([
           api<{ logbooks: AdminLogbookRecord[] }>("/api/pembimbing/logbook"),
           api<{ attendance: AdminAttendanceRecord[] }>("/api/pembimbing/attendance"),
+          api<{ students: MentorStudentSummary[] }>("/api/pembimbing/students"),
         ]);
         setMentorLogbooks(logbookRes.logbooks);
         setMentorAttendance(attendanceRes.attendance);
+        setMentorStudents(studentRes.students);
       }
     } catch (err: any) {
-      setError(err.message || "Gagal memuat data dashboard.");
+      const message = err.message || "Gagal memuat data dashboard.";
+      setError(message);
+      pushToast("error", message);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    setTab(isAdmin ? "overview" : "logbook");
+    setTab(isAdmin ? "overview" : "students");
+    setSearch("");
+    setSelectedStudentId(null);
     void loadData();
   }, [isAdmin]);
 
   const users = overview?.users ?? [];
   const offices = overview?.offices ?? [];
   const internships = overview?.internships ?? [];
-  const attendance = isAdmin ? overview?.attendance ?? [] : mentorAttendance;
-  const logbooks = isAdmin ? overview?.logbooks ?? [] : mentorLogbooks;
+  const allAttendance = isAdmin ? overview?.attendance ?? [] : mentorAttendance;
+  const allLogbooks = isAdmin ? overview?.logbooks ?? [] : mentorLogbooks;
 
   const filteredUsers = useMemo(() => {
     const term = search.toLowerCase();
@@ -179,23 +191,34 @@ export function Supervisor({ user }: { user: SafeUser }) {
     );
   }, [internships, search]);
 
-  const filteredAttendance = useMemo(() => {
+  const filteredMentorStudents = useMemo(() => {
     const term = search.toLowerCase();
-    return attendance.filter((item) =>
+    return mentorStudents.filter((item) =>
+      [item.nama, item.email, item.sekolah ?? "", item.perusahaan ?? ""].some((value) =>
+        value.toLowerCase().includes(term),
+      ),
+    );
+  }, [mentorStudents, search]);
+
+  const scopedAttendance = useMemo(() => {
+    const base = selectedStudentId ? allAttendance.filter((item) => item.siswaId === selectedStudentId) : allAttendance;
+    const term = search.toLowerCase();
+    return base.filter((item) =>
       [item.siswaNama, item.siswaEmail, item.tipe, item.statusValid ? "valid" : "tidak valid"].some((value) =>
         value.toLowerCase().includes(term),
       ),
     );
-  }, [attendance, search]);
+  }, [allAttendance, search, selectedStudentId]);
 
-  const filteredLogbooks = useMemo(() => {
+  const scopedLogbooks = useMemo(() => {
+    const base = selectedStudentId ? allLogbooks.filter((item) => item.siswaId === selectedStudentId) : allLogbooks;
     const term = search.toLowerCase();
-    return logbooks.filter((item) =>
+    return base.filter((item) =>
       [item.siswaNama, item.siswaEmail, item.kegiatan, item.status, item.catatanRevisi ?? ""].some((value) =>
         value.toLowerCase().includes(term),
       ),
     );
-  }, [logbooks, search]);
+  }, [allLogbooks, search, selectedStudentId]);
 
   function resetUserEditor() {
     setEditingUserId(null);
@@ -227,13 +250,17 @@ export function Supervisor({ user }: { user: SafeUser }) {
       };
       if (editingUserId) {
         await api(`/api/admin/users/${editingUserId}`, { method: "PATCH", body: JSON.stringify(body) });
+        pushToast("success", "User berhasil diperbarui.");
       } else {
         await api("/api/admin/users", { method: "POST", body: JSON.stringify(body) });
+        pushToast("success", "User baru berhasil dibuat.");
       }
       resetUserEditor();
       await loadData();
     } catch (err: any) {
-      setError(err.message || "Gagal menyimpan user.");
+      const message = err.message || "Gagal menyimpan user.";
+      setError(message);
+      pushToast("error", message);
     } finally {
       setSubmitting(false);
     }
@@ -252,13 +279,17 @@ export function Supervisor({ user }: { user: SafeUser }) {
       };
       if (editingOfficeId) {
         await api(`/api/admin/offices/${editingOfficeId}`, { method: "PATCH", body: JSON.stringify(body) });
+        pushToast("success", "Office berhasil diperbarui.");
       } else {
         await api("/api/admin/offices", { method: "POST", body: JSON.stringify(body) });
+        pushToast("success", "Office baru berhasil dibuat.");
       }
       resetOfficeEditor();
       await loadData();
     } catch (err: any) {
-      setError(err.message || "Gagal menyimpan office.");
+      const message = err.message || "Gagal menyimpan office.";
+      setError(message);
+      pushToast("error", message);
     } finally {
       setSubmitting(false);
     }
@@ -278,13 +309,17 @@ export function Supervisor({ user }: { user: SafeUser }) {
       };
       if (editingInternshipId) {
         await api(`/api/admin/internships/${editingInternshipId}`, { method: "PATCH", body: JSON.stringify(body) });
+        pushToast("success", "Program magang berhasil diperbarui.");
       } else {
         await api("/api/admin/internships", { method: "POST", body: JSON.stringify(body) });
+        pushToast("success", "Program magang berhasil dibuat.");
       }
       resetInternshipEditor();
       await loadData();
     } catch (err: any) {
-      setError(err.message || "Gagal menyimpan data magang.");
+      const message = err.message || "Gagal menyimpan data magang.";
+      setError(message);
+      pushToast("error", message);
     } finally {
       setSubmitting(false);
     }
@@ -308,6 +343,7 @@ export function Supervisor({ user }: { user: SafeUser }) {
       const target = force ? `${deleteDialog.path}?force=1` : deleteDialog.path;
       await api(target, { method: "DELETE" });
       setDeleteDialog(null);
+      pushToast("success", `${deleteDialog.label} berhasil dihapus.`);
       await loadData();
     } catch (err: any) {
       const message = err.message || `Gagal menghapus ${deleteDialog.label}.`;
@@ -320,6 +356,7 @@ export function Supervisor({ user }: { user: SafeUser }) {
       } else {
         setDeleteDialog(null);
         setError(message);
+        pushToast("error", message);
       }
     } finally {
       setSubmitting(false);
@@ -335,9 +372,12 @@ export function Supervisor({ user }: { user: SafeUser }) {
         method: "PATCH",
         body: JSON.stringify({ status, catatanRevisi: catatanRevisi ?? null }),
       });
+      pushToast("success", `Logbook berhasil ${status === "approved" ? "disetujui" : "ditolak"}.`);
       await loadData();
     } catch (err: any) {
-      setError(err.message || "Gagal memperbarui status logbook.");
+      const message = err.message || "Gagal memperbarui status logbook.";
+      setError(message);
+      pushToast("error", message);
     } finally {
       setSubmitting(false);
     }
@@ -400,6 +440,7 @@ export function Supervisor({ user }: { user: SafeUser }) {
 
   const siswaOptions = users.filter((item) => item.peran === "siswa");
   const pembimbingOptions = users.filter((item) => item.peran === "pembimbing" || item.peran === "admin");
+  const selectedStudent = mentorStudents.find((item) => item.siswaId === selectedStudentId) ?? null;
 
   return (
     <section className="tab-content active backoffice">
@@ -448,32 +489,22 @@ export function Supervisor({ user }: { user: SafeUser }) {
             </div>
             <div className="admin-overview-grid">
               <div className="data-panel">
-                <div className="panel-header">
-                  <h3>User terbaru</h3>
-                </div>
+                <div className="panel-header"><h3>User terbaru</h3></div>
                 <div className="mini-list">
                   {overview.users.slice(0, 5).map((item) => (
                     <div key={item.id} className="mini-row">
-                      <div>
-                        <strong>{item.nama}</strong>
-                        <span>{item.email}</span>
-                      </div>
+                      <div><strong>{item.nama}</strong><span>{item.email}</span></div>
                       <span className={`status-pill ${item.peran}`}>{item.peran}</span>
                     </div>
                   ))}
                 </div>
               </div>
               <div className="data-panel">
-                <div className="panel-header">
-                  <h3>Logbook perlu review</h3>
-                </div>
+                <div className="panel-header"><h3>Logbook perlu review</h3></div>
                 <div className="mini-list">
                   {overview.logbooks.filter((item) => item.status === "pending").slice(0, 5).map((item) => (
                     <div key={item.id} className="mini-row">
-                      <div>
-                        <strong>{item.siswaNama}</strong>
-                        <span>{item.kegiatan.slice(0, 64)}</span>
-                      </div>
+                      <div><strong>{item.siswaNama}</strong><span>{item.kegiatan.slice(0, 64)}</span></div>
                       <button className="btn btn-outline btn-compact" onClick={() => setTab("logbook")}>Buka</button>
                     </div>
                   ))}
@@ -482,6 +513,47 @@ export function Supervisor({ user }: { user: SafeUser }) {
               </div>
             </div>
           </>
+        )}
+
+        {!loading && !isAdmin && tab === "students" && (
+          <div className="data-panel">
+            <div className="panel-header">
+              <h3>Siswa Bimbingan</h3>
+              <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama atau email..." />
+            </div>
+            <div className="student-grid">
+              {filteredMentorStudents.map((item) => (
+                <button
+                  key={item.siswaId}
+                  className={`student-card ${selectedStudentId === item.siswaId ? "active" : ""}`}
+                  onClick={() => {
+                    setSelectedStudentId(item.siswaId);
+                    setTab("logbook");
+                    setSearch("");
+                  }}
+                >
+                  <div className="student-card__top">
+                    <div>
+                      <strong>{item.nama}</strong>
+                      <span>{item.email}</span>
+                    </div>
+                    <span className={`status-pill ${item.pendingLogbooks > 0 ? "pending" : "approved"}`}>
+                      {item.pendingLogbooks} pending
+                    </span>
+                  </div>
+                  <div className="student-card__meta">
+                    <span>{item.sekolah || item.perusahaan || "Siswa magang"}</span>
+                    <span>
+                      {item.latestAttendanceAt
+                        ? `Presensi ${item.latestAttendanceValid ? "valid" : "perlu tinjau"}`
+                        : "Belum ada presensi"}
+                    </span>
+                  </div>
+                </button>
+              ))}
+              {filteredMentorStudents.length === 0 && <div className="empty-inline">Belum ada siswa bimbingan yang cocok.</div>}
+            </div>
+          </div>
         )}
 
         {!loading && isAdmin && tab === "users" && (
@@ -498,14 +570,7 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 <div className="editor-grid">
                   <label><span>Nama</span><input value={userForm.nama} onChange={(e) => setUserForm({ ...userForm, nama: e.target.value })} /></label>
                   <label><span>Email</span><input value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} /></label>
-                  <label>
-                    <span>Role</span>
-                    <select value={userForm.peran} onChange={(e) => setUserForm({ ...userForm, peran: e.target.value })}>
-                      <option value="siswa">siswa</option>
-                      <option value="pembimbing">pembimbing</option>
-                      <option value="admin">admin</option>
-                    </select>
-                  </label>
+                  <label><span>Role</span><select value={userForm.peran} onChange={(e) => setUserForm({ ...userForm, peran: e.target.value })}><option value="siswa">siswa</option><option value="pembimbing">pembimbing</option><option value="admin">admin</option></select></label>
                   <label><span>Sekolah</span><input value={userForm.sekolah} onChange={(e) => setUserForm({ ...userForm, sekolah: e.target.value })} /></label>
                   <label><span>Perusahaan</span><input value={userForm.perusahaan} onChange={(e) => setUserForm({ ...userForm, perusahaan: e.target.value })} /></label>
                   <label><span>{editingUserId ? "Password baru" : "Password"}</span><input type="password" value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} /></label>
@@ -516,17 +581,9 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 </div>
               </div>
             )}
-            <div className="table-wrap">
+            <div className="desktop-only table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Nama</th>
-                    <th>Role</th>
-                    <th>Institusi</th>
-                    <th>Dibuat</th>
-                    <th />
-                  </tr>
-                </thead>
+                <thead><tr><th>Nama</th><th>Role</th><th>Institusi</th><th>Dibuat</th><th /></tr></thead>
                 <tbody>
                   {filteredUsers.map((item) => (
                     <tr key={item.id}>
@@ -542,6 +599,21 @@ export function Supervisor({ user }: { user: SafeUser }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mobile-only card-list">
+              {filteredUsers.map((item) => (
+                <div key={item.id} className="record-card">
+                  <div className="record-card__top"><div><strong>{item.nama}</strong><span>{item.email}</span></div><span className={`status-pill ${item.peran}`}>{item.peran}</span></div>
+                  <div className="record-card__meta">
+                    <span>{item.sekolah || item.perusahaan || "-"}</span>
+                    <span>Dibuat {formatDateTime(item.createdAt)}</span>
+                  </div>
+                  <div className="record-card__actions">
+                    <button className="btn-link" onClick={() => openUserEditor(item)}>Edit</button>
+                    <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/users/${item.id}`, `user ${item.nama}`, true)}>Hapus</button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -570,16 +642,9 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 </div>
               </div>
             )}
-            <div className="table-wrap">
+            <div className="desktop-only table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Office</th>
-                    <th>Koordinat</th>
-                    <th>Radius</th>
-                    <th />
-                  </tr>
-                </thead>
+                <thead><tr><th>Office</th><th>Koordinat</th><th>Radius</th><th /></tr></thead>
                 <tbody>
                   {filteredOffices.map((item) => (
                     <tr key={item.id}>
@@ -594,6 +659,18 @@ export function Supervisor({ user }: { user: SafeUser }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mobile-only card-list">
+              {filteredOffices.map((item) => (
+                <div key={item.id} className="record-card">
+                  <div className="record-card__top"><div><strong>{item.nama}</strong><span>{item.alamat || "-"}</span></div><span className="status-pill approved">{item.radiusMeter} m</span></div>
+                  <div className="record-card__meta"><span>{item.latitude}, {item.longitude}</span></div>
+                  <div className="record-card__actions">
+                    <button className="btn-link" onClick={() => openOfficeEditor(item)}>Edit</button>
+                    <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/offices/${item.id}`, `office ${item.nama}`)}>Hapus</button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -610,27 +687,9 @@ export function Supervisor({ user }: { user: SafeUser }) {
             {internshipEditorOpen && (
               <div className="editor-card">
                 <div className="editor-grid">
-                  <label>
-                    <span>Siswa</span>
-                    <select value={internshipForm.siswaId} onChange={(e) => setInternshipForm({ ...internshipForm, siswaId: e.target.value })}>
-                      <option value="">Pilih siswa</option>
-                      {siswaOptions.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Pembimbing</span>
-                    <select value={internshipForm.pembimbingId} onChange={(e) => setInternshipForm({ ...internshipForm, pembimbingId: e.target.value })}>
-                      <option value="">Pilih pembimbing</option>
-                      {pembimbingOptions.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Office</span>
-                    <select value={internshipForm.officeId} onChange={(e) => setInternshipForm({ ...internshipForm, officeId: e.target.value })}>
-                      <option value="">Tanpa office</option>
-                      {offices.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}
-                    </select>
-                  </label>
+                  <label><span>Siswa</span><select value={internshipForm.siswaId} onChange={(e) => setInternshipForm({ ...internshipForm, siswaId: e.target.value })}><option value="">Pilih siswa</option>{siswaOptions.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}</select></label>
+                  <label><span>Pembimbing</span><select value={internshipForm.pembimbingId} onChange={(e) => setInternshipForm({ ...internshipForm, pembimbingId: e.target.value })}><option value="">Pilih pembimbing</option>{pembimbingOptions.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}</select></label>
+                  <label><span>Office</span><select value={internshipForm.officeId} onChange={(e) => setInternshipForm({ ...internshipForm, officeId: e.target.value })}><option value="">Tanpa office</option>{offices.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}</select></label>
                   <label><span>Perusahaan</span><input value={internshipForm.perusahaan} onChange={(e) => setInternshipForm({ ...internshipForm, perusahaan: e.target.value })} /></label>
                   <label><span>Posisi</span><input value={internshipForm.posisi} onChange={(e) => setInternshipForm({ ...internshipForm, posisi: e.target.value })} /></label>
                   <label><span>Target Jam</span><input value={internshipForm.targetJam} onChange={(e) => setInternshipForm({ ...internshipForm, targetJam: e.target.value })} /></label>
@@ -643,17 +702,9 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 </div>
               </div>
             )}
-            <div className="table-wrap">
+            <div className="desktop-only table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Siswa</th>
-                    <th>Pembimbing</th>
-                    <th>Periode</th>
-                    <th>Target</th>
-                    <th />
-                  </tr>
-                </thead>
+                <thead><tr><th>Siswa</th><th>Pembimbing</th><th>Periode</th><th>Target</th><th /></tr></thead>
                 <tbody>
                   {filteredInternships.map((item) => (
                     <tr key={item.id}>
@@ -670,42 +721,54 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 </tbody>
               </table>
             </div>
+            <div className="mobile-only card-list">
+              {filteredInternships.map((item) => (
+                <div key={item.id} className="record-card">
+                  <div className="record-card__top"><div><strong>{item.siswaNama}</strong><span>{item.perusahaan} {item.posisi ? `• ${item.posisi}` : ""}</span></div><span className="status-pill approved">{item.targetJam} jam</span></div>
+                  <div className="record-card__meta"><span>{item.pembimbingNama} • {item.officeNama || "Tanpa office"}</span><span>{formatDate(item.tanggalMulai)} - {formatDate(item.tanggalSelesai)}</span></div>
+                  <div className="record-card__actions">
+                    <button className="btn-link" onClick={() => openInternshipEditor(item)}>Edit</button>
+                    <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/internships/${item.id}`, `program magang ${item.siswaNama}`)}>Hapus</button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
         {!loading && tab === "attendance" && (
           <div className="data-panel">
             <div className="panel-header">
-              <h3>{isAdmin ? "Presensi Semua Siswa" : "Presensi Siswa Bimbingan"}</h3>
+              <div>
+                <h3>{isAdmin ? "Presensi Semua Siswa" : "Presensi Siswa Bimbingan"}</h3>
+                {!isAdmin && selectedStudent && <span className="panel-subtitle">Filter siswa: {selectedStudent.nama}</span>}
+              </div>
               <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, email, tipe..." />
             </div>
-            <div className="table-wrap">
+            <div className="desktop-only table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Siswa</th>
-                    <th>Waktu</th>
-                    <th>Status</th>
-                    <th>Jarak</th>
-                    {isAdmin && <th />}
-                  </tr>
-                </thead>
+                <thead><tr><th>Siswa</th><th>Waktu</th><th>Status</th><th>Jarak</th>{isAdmin && <th />}</tr></thead>
                 <tbody>
-                  {filteredAttendance.map((item) => (
+                  {scopedAttendance.map((item) => (
                     <tr key={item.id}>
                       <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
                       <td>{item.tipe} • {formatDateTime(item.waktu)}</td>
                       <td><span className={`status-pill ${item.statusValid ? "approved" : "rejected"}`}>{item.statusValid ? "Valid" : "Tidak valid"}</span></td>
                       <td>{item.jarakMeter} m</td>
-                      {isAdmin && (
-                        <td className="row-actions">
-                          <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`)}>Hapus</button>
-                        </td>
-                      )}
+                      {isAdmin && <td className="row-actions"><button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`)}>Hapus</button></td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mobile-only card-list">
+              {scopedAttendance.map((item) => (
+                <div key={item.id} className="record-card">
+                  <div className="record-card__top"><div><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></div><span className={`status-pill ${item.statusValid ? "approved" : "rejected"}`}>{item.statusValid ? "Valid" : "Review"}</span></div>
+                  <div className="record-card__meta"><span>{item.tipe} • {formatDateTime(item.waktu)}</span><span>{item.jarakMeter} m</span></div>
+                  {isAdmin && <div className="record-card__actions"><button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`)}>Hapus</button></div>}
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -713,22 +776,17 @@ export function Supervisor({ user }: { user: SafeUser }) {
         {!loading && tab === "logbook" && (
           <div className="data-panel">
             <div className="panel-header">
-              <h3>{isAdmin ? "Logbook Siswa" : "Logbook Siswa Bimbingan"}</h3>
+              <div>
+                <h3>{isAdmin ? "Logbook Siswa" : "Logbook Siswa Bimbingan"}</h3>
+                {!isAdmin && selectedStudent && <span className="panel-subtitle">Filter siswa: {selectedStudent.nama}</span>}
+              </div>
               <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari siswa, status, kegiatan..." />
             </div>
-            <div className="table-wrap">
+            <div className="desktop-only table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Siswa</th>
-                    <th>Tanggal</th>
-                    <th>Kegiatan</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
+                <thead><tr><th>Siswa</th><th>Tanggal</th><th>Kegiatan</th><th>Status</th><th /></tr></thead>
                 <tbody>
-                  {filteredLogbooks.map((item) => (
+                  {scopedLogbooks.map((item) => (
                     <tr key={item.id}>
                       <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
                       <td>{formatDate(item.tanggal)}<span>{item.jamMulai || "-"}{item.jamSelesai ? ` - ${item.jamSelesai}` : ""}</span></td>
@@ -736,15 +794,7 @@ export function Supervisor({ user }: { user: SafeUser }) {
                       <td><span className={`status-pill ${item.status}`}>{statusLabel(item.status)}</span></td>
                       <td className="row-actions">
                         <button className="btn-link" onClick={() => void reviewLogbook(item.id, "approved", item.catatanRevisi)}>Approve</button>
-                        <button
-                          className="btn-link"
-                          onClick={() => {
-                            const note = window.prompt("Catatan revisi / alasan penolakan", item.catatanRevisi || "");
-                            void reviewLogbook(item.id, "rejected", note);
-                          }}
-                        >
-                          Reject
-                        </button>
+                        <button className="btn-link" onClick={() => { const note = window.prompt("Catatan revisi / alasan penolakan", item.catatanRevisi || ""); void reviewLogbook(item.id, "rejected", note); }}>Reject</button>
                         {isAdmin && <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/logbook/${item.id}`, `logbook ${item.siswaNama}`)}>Hapus</button>}
                       </td>
                     </tr>
@@ -752,9 +802,23 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 </tbody>
               </table>
             </div>
+            <div className="mobile-only card-list">
+              {scopedLogbooks.map((item) => (
+                <div key={item.id} className="record-card">
+                  <div className="record-card__top"><div><strong>{item.siswaNama}</strong><span>{formatDate(item.tanggal)} • {item.jamMulai || "-"}{item.jamSelesai ? ` - ${item.jamSelesai}` : ""}</span></div><span className={`status-pill ${item.status}`}>{statusLabel(item.status)}</span></div>
+                  <div className="record-card__meta"><span>{item.kegiatan}</span><span>{item.catatanRevisi || item.output || "-"}</span></div>
+                  <div className="record-card__actions">
+                    <button className="btn-link" onClick={() => void reviewLogbook(item.id, "approved", item.catatanRevisi)}>Approve</button>
+                    <button className="btn-link" onClick={() => { const note = window.prompt("Catatan revisi / alasan penolakan", item.catatanRevisi || ""); void reviewLogbook(item.id, "rejected", note); }}>Reject</button>
+                    {isAdmin && <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/logbook/${item.id}`, `logbook ${item.siswaNama}`)}>Hapus</button>}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
+
       {deleteDialog && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal-card">
@@ -765,11 +829,9 @@ export function Supervisor({ user }: { user: SafeUser }) {
             <p className="modal-copy">{deleteDialog.message}</p>
             <div className="modal-actions">
               <button className="btn btn-outline" onClick={() => setDeleteDialog(null)} disabled={submitting}>Batal</button>
-              {deleteDialog.stage === "force" ? (
-                <button className="btn btn-danger" onClick={() => void confirmDelete(true)} disabled={submitting}>Force Delete</button>
-              ) : (
-                <button className="btn btn-accent" onClick={() => void confirmDelete(false)} disabled={submitting}>Hapus</button>
-              )}
+              {deleteDialog.stage === "force"
+                ? <button className="btn btn-danger" onClick={() => void confirmDelete(true)} disabled={submitting}>Force Delete</button>
+                : <button className="btn btn-accent" onClick={() => void confirmDelete(false)} disabled={submitting}>Hapus</button>}
             </div>
           </div>
         </div>

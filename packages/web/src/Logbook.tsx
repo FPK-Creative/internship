@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
 import { api } from "./api";
 import type { LogbookEntry } from "@logbook/shared";
+import { useToast } from "./toast";
 
 export function Logbook() {
+  const { pushToast } = useToast();
   const [entries, setEntries] = useState<LogbookEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -27,8 +29,10 @@ export function Logbook() {
       setShowForm(false);
       setForm({ tanggal: "", jamMulai: "", jamSelesai: "", kegiatan: "", kendala: "", solusi: "", output: "" });
       await load();
+      pushToast("success", "Catatan harian berhasil disimpan.");
     } catch (err: any) {
       setError(err.message);
+      pushToast("error", err.message || "Gagal menyimpan catatan.");
     } finally { setSaving(false); }
   }
 

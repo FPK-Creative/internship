@@ -215,9 +215,12 @@ cloudflared tunnel run logbook
 | POST | `/api/auth/login` | — | Login, set cookie session |
 | POST | `/api/auth/logout` | session | Logout, hapus session |
 | GET | `/api/auth/me` | session | Info user yang login |
+| PATCH | `/api/auth/profile` | session | Update profile sendiri (nama, email, password) |
 | GET | `/api/dashboard` | siswa | Statistik + catatan terbaru |
 | GET | `/api/logbook` | siswa | Semua catatan siswa |
 | POST | `/api/logbook` | siswa | Tambah catatan harian |
+| GET | `/api/attendance` | siswa | State presensi hari ini + riwayat presensi |
+| POST | `/api/attendance` | siswa | Catat presensi masuk/keluar berbasis geolocation |
 | GET | `/api/admin/overview` | admin | Ringkasan dashboard + snapshot semua data |
 | GET/POST/PATCH/DELETE | `/api/admin/users` | admin | CRUD user |
 | GET/POST/PATCH/DELETE | `/api/admin/internships` | admin | CRUD program magang |
@@ -227,6 +230,7 @@ cloudflared tunnel run logbook
 | GET | `/api/pembimbing/logbook` | pembimbing/admin | Lihat logbook siswa bimbingan |
 | PATCH | `/api/pembimbing/logbook/:id` | pembimbing/admin | Approve/reject logbook siswa bimbingan |
 | GET | `/api/pembimbing/attendance` | pembimbing/admin | Lihat presensi siswa bimbingan |
+| GET | `/api/pembimbing/students` | pembimbing/admin | Ringkasan siswa bimbingan + badge pending |
 
 ## Project Structure
 
@@ -259,7 +263,7 @@ webApp/
 │       │   ├── Login.tsx
 │       │   ├── Dashboard.tsx
 │       │   ├── Logbook.tsx
-│       │   ├── Attendance.tsx   # Stub (coming soon)
+│       │   ├── Attendance.tsx   # Presensi siswa berbasis geolocation
 │       │   ├── Supervisor.tsx   # Admin & pembimbing dashboard
 │       │   ├── auth.tsx     # AuthProvider + context
 │       │   └── api.ts       # Fetch wrapper
@@ -298,6 +302,9 @@ npx wrangler pages deploy dist  # Deploy frontend ke Pages (Opsi B)
 ## Tech Notes
 
 - **Auth**: Session token 32-byte random hex, disimpan di D1 table `sessions`. Cookie `httpOnly`, `secure` di HTTPS, `sameSite=None` cross-origin / `Lax` localhost. TTL 7 hari.
-- **Presensi**: Haversine formula, radius 100m dari kantor. Validasi di sisi server (`status_valid` boolean).
+- **Profile self-service**: Semua role bisa update nama, email, dan password sendiri. Ganti password mewajibkan password saat ini.
+- **Presensi**: Haversine formula, radius kantor dibaca dari `office`. Validasi di sisi server (`status_valid` boolean). Maksimal 1 `masuk` dan 1 `keluar` per siswa per hari.
+- **Fallback office**: Jika `internship.office_id` kosong, sistem memakai office pertama yang tersedia sebagai fallback global.
+- **UI feedback**: Aksi utama memakai toast ringan untuk sukses/gagal agar selaras dengan kebutuhan MVP.
 - **D1 local**: State tersimpan di `.wrangler/state/v3/d1/`. Hapus folder untuk reset.
 - **Drizzle schema**: SQLite enum di Drizzle = constraint level TS saja (SQLite tidak punya native enum type).

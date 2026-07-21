@@ -39,6 +39,17 @@ export interface AuthResponse {
   user: SafeUser;
 }
 
+export interface ProfileUpdateInput {
+  nama: string;
+  email: string;
+  currentPassword?: string;
+  newPassword?: string;
+}
+
+export interface ProfileUpdateResponse {
+  user: SafeUser;
+}
+
 export interface DashboardData {
   totalJam: number;
   targetJam: number;
@@ -82,6 +93,37 @@ export interface AttendanceRecord {
   createdAt: number;
 }
 
+export interface AttendanceOfficeInfo {
+  id: number;
+  nama: string;
+  alamat: string | null;
+  radiusMeter: number;
+  latitude: number;
+  longitude: number;
+}
+
+export interface StudentAttendanceRecord extends AttendanceRecord {
+  officeNama: string;
+  officeRadiusMeter: number;
+}
+
+export interface AttendancePageData {
+  office: AttendanceOfficeInfo;
+  today: {
+    tanggal: string;
+    hasMasuk: boolean;
+    hasKeluar: boolean;
+    records: StudentAttendanceRecord[];
+  };
+  recentAttendance: StudentAttendanceRecord[];
+}
+
+export interface AttendanceSubmitInput {
+  tipe: AttendanceType;
+  latitude: number;
+  longitude: number;
+}
+
 export interface AdminUser extends SafeUser {
   createdAt: number;
 }
@@ -103,6 +145,17 @@ export interface AdminLogbookRecord extends LogbookEntry {
   siswaNama: string;
   siswaEmail: string;
   approverNama: string | null;
+}
+
+export interface MentorStudentSummary {
+  siswaId: number;
+  nama: string;
+  email: string;
+  sekolah: string | null;
+  perusahaan: string | null;
+  pendingLogbooks: number;
+  latestAttendanceAt: number | null;
+  latestAttendanceValid: boolean | null;
 }
 
 export interface UpsertUserInput {
