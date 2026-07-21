@@ -4,6 +4,7 @@ import { logbookEntries } from "@logbook/shared";
 import type { Env } from "../types";
 import { requireAuth } from "../middleware";
 import { dbMiddleware } from "../db-middleware";
+import { sendLogbookWebhook } from "../discord-webhook";
 
 export const logbookRoutes = new Hono<Env>();
 logbookRoutes.use("*", dbMiddleware);
@@ -32,5 +33,12 @@ logbookRoutes.post("/", requireAuth, async (c) => {
     solusi: body.solusi || null,
     output: body.output || null,
   }).returning();
+
+  c.executionCtx.waitUntil(
+    sendLogbookWebhook(user, entry).catch((error) => {
+      console.error("Failed to send logbook Discord webhook", error);
+    }),
+  );
+
   return c.json({ entry }, 201);
 });

@@ -13,6 +13,7 @@ import {
 import type { Env, Database } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAuth, requireRole } from "../middleware";
+import { sendAttendanceWebhook } from "../discord-webhook";
 
 export const attendanceRoutes = new Hono<Env>();
 
@@ -140,11 +141,19 @@ attendanceRoutes.post("/", async (c) => {
     statusValid,
   }).returning();
 
+  const responseRecord = {
+    ...record,
+    officeNama: office.nama,
+    officeRadiusMeter: office.radiusMeter,
+  } satisfies StudentAttendanceRecord;
+
+  c.executionCtx.waitUntil(
+    sendAttendanceWebhook(user, responseRecord).catch((error) => {
+      console.error("Failed to send attendance Discord webhook", error);
+    }),
+  );
+
   return c.json({
-    record: {
-      ...record,
-      officeNama: office.nama,
-      officeRadiusMeter: office.radiusMeter,
-    } satisfies StudentAttendanceRecord,
+    record: responseRecord,
   }, 201);
 });
