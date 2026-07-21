@@ -1,0 +1,36 @@
+import { Hono } from "hono";
+import { eq, desc, sql } from "drizzle-orm";
+import { logbookEntries } from "@logbook/shared";
+import type { Env } from "../types";
+import { requireAuth } from "../middleware";
+import { dbMiddleware } from "../db-middleware";
+
+export const logbookRoutes = new Hono<Env>();
+logbookRoutes.use("*", dbMiddleware);
+
+logbookRoutes.get("/", requireAuth, async (c) => {
+  const db = c.get("db");
+  const user = c.get("user");
+  const entries = await db.select().from(logbookEntries)
+    .where(eq(logbookEntries.siswaId, user.id))
+    .orderBy(desc(logbookEntries.createdAt));
+  return c.json({ entries });
+});
+
+logbookRoutes.post("/", requireAuth, async (c) => {
+  const db = c.get("db");
+  const user = c.get("user");
+  const body = await c.req.json();
+  if (!body.kegiatan) return c.json({ error: "Kegiatan wajib diisi" }, 400);
+  const [entry] = await db.insert(logbookEntries).values({
+    siswaId: user.id,
+    tanggal: body.tanggal || new Date().toISOString().slice(0, 10),
+    jamMulai: body.jamMulai || null,
+    jamSelesai: body.jamSelesai || null,
+    kegiatan: body.kegiatan,
+    kendala: body.kendala || null,
+    solusi: body.solusi || null,
+    output: body.output || null,
+  }).returning();
+  return c.json({ entry }, 201);
+});

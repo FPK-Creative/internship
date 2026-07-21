@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Logbook Magang</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --bg:#F6F6F3;
+    --surface:#FFFFFF;
+    --ink:#1E2230;
+    --ink-soft:#6B7280;
+    --ink-faint:#9CA3AF;
+    --line:#EAE8E3;
+    --accent:#3C6B52;
+    --accent-deep:#2A4B39;
+    --accent-soft:#E7EFE9;
+    --warn:#B9822F;
+    --warn-soft:#F7EEDD;
+    --danger:#B8503F;
+    --danger-soft:#F8EAE7;
+    --radius-lg:18px;
+    --radius-md:12px;
+    --shadow:0 20px 45px rgba(30,34,48,0.10);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    min-height:100vh;
+    font-family:'Inter',sans-serif;
+    color:var(--ink);
+    display:flex;
+    justify-content:center;
+    padding:40px 16px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{ font-family:'IBM Plex Mono',monospace; }
+  button{ font-family:inherit; }
+
+  .app{
+    display:none;
+    width:100%;
+    max-width:460px;
+    background:var(--surface);
+    border-radius:var(--radius-lg);
+    box-shadow:var(--shadow);
+    overflow:hidden;
+    border:1px solid var(--line);
+  }
+  .app.active{ display:block; }
+
+  /* ---------- LOGIN ---------- */
+  .login-wrap{ padding:48px 32px 40px; display:flex; flex-direction:column; align-items:center; text-align:center; }
+  .login-logo{
+    width:52px;height:52px;border-radius:14px;background:var(--accent-soft);color:var(--accent-deep);
+    display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:14px;
+  }
+  .login-wrap h1{ font-size:18px; margin:0 0 2px; }
+  .login-sub{ font-size:12.5px; color:var(--ink-soft); margin:0 0 26px; }
+  .role-toggle{ display:flex; background:var(--bg); border-radius:10px; padding:3px; width:100%; margin-bottom:22px; }
+  .role-btn{
+    flex:1; border:none; background:none; padding:9px 0; border-radius:8px;
+    font-size:12.5px; font-weight:600; color:var(--ink-soft); cursor:pointer;
+  }
+  .role-btn.active{ background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,0.08); }
+  .login-form{ width:100%; text-align:left; }
+  .login-form label{
+    display:block; font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+    color:var(--ink-faint); margin:0 0 5px;
+  }
+  .login-form input{
+    width:100%; border:1px solid var(--line); border-radius:10px; padding:10px 12px;
+    font-size:13.5px; margin-bottom:14px; font-family:'Inter',sans-serif;
+  }
+  .login-forgot{ font-size:12px; color:var(--ink-faint); text-align:center; margin-top:14px; cursor:pointer; }
+  .login-hint{ font-size:11px; color:var(--ink-faint); margin-top:18px; }
+
+  /* ---------- HEADER ---------- */
+  .header{
+    padding:26px 24px 20px; display:flex; align-items:center; gap:14px; justify-content:space-between;
+  }
+  .header-id{ display:flex; align-items:center; gap:14px; min-width:0; }
+  .avatar{
+    flex:0 0 46px; width:46px; height:46px; border-radius:50%;
+    background:var(--accent-soft); color:var(--accent-deep);
+    display:flex; align-items:center; justify-content:center; font-weight:600; font-size:16px;
+  }
+  .header .who{ min-width:0; }
+  .greeting{ font-size:12.5px; color:var(--ink-faint); margin:0 0 2px; }
+  .name{ font-size:16px; font-weight:600; margin:0 0 2px; }
+  .org{ font-size:12.5px; color:var(--ink-soft); margin:0; }
+  .logout-btn{
+    flex:0 0 auto; background:none; border:none; color:var(--ink-faint);
+    font-size:12px; cursor:pointer; padding:4px 6px;
+  }
+  .logout-btn:hover{ color:var(--ink-soft); }
+
+  /* ---------- TABS ---------- */
+  .tabs{ display:flex; gap:4px; padding:0 20px; border-bottom:1px solid var(--line); }
+  .tab-btn{
+    background:none; border:none; cursor:pointer; font-size:13.5px; font-weight:500;
+    color:var(--ink-faint); padding:10px 12px 12px; position:relative;
+  }
+  .tab-btn.active{ color:var(--ink); font-weight:600; }
+  .tab-btn.active::after{
+    content:""; position:absolute; left:12px; right:12px; bottom:-1px; height:2px;
+    background:var(--accent); border-radius:2px;
+  }
+  .tab-btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+  .tab-content{ display:none; padding:22px 24px 26px; }
+  .tab-content.active{ display:block; }
+
+  /* ---------- RINGKASAN ---------- */
+  .progress-wrap{ display:flex; align-items:center; gap:18px; padding:6px 4px 20px; }
+  .ring-box{ position:relative; width:96px; height:96px; flex:0 0 96px; }
+  .ring-box svg{ width:100%; height:100%; transform:rotate(-90deg); }
+  .ring-bg{ fill:none; stroke:var(--line); stroke-width:9; }
+  .ring-fill{ fill:none; stroke:var(--accent); stroke-width:9; stroke-linecap:round; transition:stroke-dashoffset 1s ease; }
+  .ring-label{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .ring-label .pct{ font-size:18px; font-weight:700; }
+  .ring-label .txt{ font-size:10px; color:var(--ink-faint); }
+
+  .progress-meta{ flex:1; }
+  .progress-meta h3{ font-size:13.5px; margin:0 0 4px; font-weight:600; }
+  .progress-meta p{ font-size:12.5px; color:var(--ink-soft); margin:0 0 10px; }
+  .meta-row{ display:flex; justify-content:space-between; font-size:12px; color:var(--ink-faint); }
+
+  .stat-mini{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:22px; }
+  .stat-mini .box{ background:var(--bg); border-radius:var(--radius-md); padding:12px 14px; }
+  .stat-mini .n{ font-size:19px; font-weight:700; }
+  .stat-mini .l{ font-size:11px; color:var(--ink-soft); margin-top:2px; }
+
+  .section-title{
+    font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em;
+    color:var(--ink-faint); margin:0 0 12px;
+  }
+
+  /* ---------- ENTRY LIST ---------- */
+  .entry-list{ display:flex; flex-direction:column; gap:2px; min-height:20px; }
+  .entry{ display:flex; gap:12px; padding:13px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .entry:first-child{ border-top:none; }
+  .entry:hover .entry-desc{ color:var(--ink); }
+  .dot{ flex:0 0 8px; width:8px; height:8px; border-radius:50%; margin-top:6px; background:var(--accent); }
+  .dot.pending{ background:var(--warn); }
+  .dot.rejected{ background:var(--danger); }
+  .entry-main{ flex:1; min-width:0; }
+  .entry-top{ display:flex; justify-content:space-between; gap:8px; margin-bottom:3px; }
+  .entry-top .day{ font-size:13px; font-weight:600; }
+  .entry-top .time{ font-size:11.5px; color:var(--ink-faint); }
+  .entry-desc{ font-size:12.5px; color:var(--ink-soft); line-height:1.5; margin:0; transition:color .15s ease; }
+  .entry-status{ font-size:11px; margin-top:4px; }
+  .entry-status.ok{ color:var(--accent-deep); }
+  .entry-status.pending{ color:var(--warn); }
+  .entry-status.rejected{ color:var(--danger); }
+
+  /* ---------- SKELETON ---------- */
+  .skeleton{
+    background:linear-gradient(90deg, var(--line) 25%, #f2f1ee 37%, var(--line) 63%);
+    background-size:400% 100%; animation:skeleton-loading 1.4s ease infinite; border-radius:6px;
+  }
+  @keyframes skeleton-loading{ 0%{background-position:100% 50%;} 100%{background-position:0 50%;} }
+  .skel-row{ display:flex; gap:12px; padding:13px 0; }
+  .skel-row + .skel-row{ border-top:1px solid var(--line); }
+
+  /* ---------- BUTTONS ---------- */
+  .section-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .btn{
+    font-size:13px; font-weight:600; border-radius:10px; padding:9px 15px; cursor:pointer; border:none;
+    transition:opacity .15s ease, transform .1s ease;
+  }
+  .btn:active{ transform:scale(0.98); }
+  .btn-accent{ background:var(--accent); color:#fff; }
+  .btn-accent:hover{ opacity:0.92; }
+  .btn-outline{ background:none; border:1px solid var(--line); color:var(--ink-soft); }
+  .btn-outline:hover{ border-color:var(--ink-faint); }
+  .btn-danger-outline{ background:none; border:1px solid var(--danger); color:var(--danger); }
+  .btn-block{ width:100%; }
+  .btn:disabled{ opacity:0.45; cursor:not-allowed; }
+
+  /* ---------- ADD FORM ---------- */
+  .add-form{ display:none; background:var(--bg); border-radius:var(--radius-md); padding:16px; margin-bottom:16px; }
+  .add-form.open{ display:block; }
+  .field-row{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  .field-row label, .add-form .full label{
+    display:block; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-faint); margin-bottom:4px;
+  }
+  .field-row input, .add-form textarea{
+    width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px;
+    font-family:'Inter',sans-serif; font-size:13px; background:#fff;
+  }
+  .add-form textarea{ resize:vertical; min-height:56px; }
+  .add-form .full{ grid-column:1/-1; margin-bottom:4px; }
+  .add-form .actions{ display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .input-error{ border-color:var(--danger) !important; }
+  .field-error{ display:none; color:var(--danger); font-size:11px; margin:5px 0 0; }
+
+  /* ---------- PRESENSI ---------- */
+  .clock{ text-align:center; padding:6px 0 18px; }
+  .clock .time{ font-size:34px; font-weight:700; letter-spacing:.01em; }
+  .clock .date{ font-size:12.5px; color:var(--ink-soft); margin-top:2px; }
+
+  .map-card{ border-radius:var(--radius-md); overflow:hidden; border:1px solid var(--line); margin-bottom:14px; }
+  #map{ height:190px; width:100%; }
+  .map-skeleton{ height:190px; width:100%; }
+
+  .geo-status{
+    display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--ink-soft);
+    padding:10px 12px; background:var(--bg); border-radius:var(--radius-md); margin-bottom:16px;
+  }
+  .geo-status .pulse{ width:8px; height:8px; border-radius:50%; background:var(--ink-faint); flex:0 0 8px; }
+  .geo-status.ok .pulse{ background:var(--accent); }
+  .geo-status.out .pulse{ background:var(--warn); }
+  .geo-status.err .pulse{ background:var(--danger); }
+
+  .presensi-actions{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px; }
+
+  .today-log{ display:flex; flex-direction:column; gap:2px; }
+  .log-row{ display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); font-size:12.5px; }
+  .log-row:first-child{ border-top:none; }
+  .log-row .lbl{ color:var(--ink-soft); }
+  .log-row .val{ font-weight:600; }
+  .empty-log{ font-size:12.5px; color:var(--ink-faint); padding:8px 0; }
+
+  footer.note{ padding:14px 24px 22px; font-size:11px; color:var(--ink-faint); border-top:1px solid var(--line); }
+
+  /* ---------- PEMBIMBING: STUDENT LIST ---------- */
+  .student-card{ display:flex; align-items:center; gap:12px; padding:13px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .student-card:first-child{ border-top:none; }
+  .student-card:hover .student-name{ color:var(--accent-deep); }
+  .student-avatar{
+    width:38px; height:38px; border-radius:50%; background:var(--accent-soft); color:var(--accent-deep);
+    display:flex; align-items:center; justify-content:center; font-weight:600; font-size:13px; flex:0 0 38px;
+  }
+  .student-info{ flex:1; min-width:0; }
+  .student-name{ font-size:13.5px; font-weight:600; transition:color .15s ease; }
+  .student-sub{ font-size:11.5px; color:var(--ink-faint); margin-top:1px; }
+  .student-badge{ font-size:11px; font-weight:700; background:var(--warn-soft); color:var(--warn); padding:3px 8px; border-radius:20px; flex:0 0 auto; }
+  .chevron{ color:var(--ink-faint); font-size:14px; flex:0 0 auto; }
+
+  .back-btn{
+    display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--ink-soft);
+    background:none; border:none; cursor:pointer; padding:0 0 16px;
+  }
+
+  /* ---------- EMPTY STATE ---------- */
+  .empty-state{ display:flex; flex-direction:column; align-items:center; text-align:center; padding:36px 10px; color:var(--ink-faint); }
+  .empty-state .icon{ font-size:28px; margin-bottom:10px; }
+  .empty-state p{ font-size:12.5px; max-width:220px; margin:0; }
+
+  /* ---------- DETAIL SHEET ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(30,34,48,0.4); opacity:0; pointer-events:none;
+    transition:opacity .2s ease; z-index:40;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .detail-sheet{
+    position:fixed; left:50%; bottom:0; transform:translate(-50%,100%);
+    width:100%; max-width:460px; background:#fff; border-radius:20px 20px 0 0;
+    box-shadow:0 -10px 30px rgba(0,0,0,0.2); z-index:41; transition:transform .25s ease;
+    max-height:82vh; display:flex; flex-direction:column;
+  }
+  .detail-sheet.show{ transform:translate(-50%,0); }
+  .sheet-handle{ width:36px; height:4px; background:var(--line); border-radius:2px; margin:10px auto 0; flex:0 0 auto; }
+  .sheet-header{ display:flex; justify-content:space-between; align-items:flex-start; padding:14px 20px 10px; flex:0 0 auto; }
+  .sheet-day{ font-size:15px; font-weight:700; }
+  .sheet-time{ font-size:12px; color:var(--ink-faint); margin-top:2px; }
+  .icon-btn{ border:none; background:var(--bg); width:30px; height:30px; border-radius:50%; font-size:14px; color:var(--ink-soft); cursor:pointer; flex:0 0 auto; }
+  .sheet-body{ padding:4px 20px 10px; overflow-y:auto; }
+  .sheet-field{ margin-bottom:14px; }
+  .sheet-field .k{ font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-faint); }
+  .sheet-field p{ font-size:13.5px; line-height:1.55; margin:4px 0 0; color:var(--ink); }
+  .sheet-status{ font-size:12px; padding:8px 10px; border-radius:8px; background:var(--accent-soft); color:var(--accent-deep); margin-top:4px; }
+  .sheet-status.pending{ background:var(--warn-soft); color:var(--warn); }
+  .sheet-status.rejected{ background:var(--danger-soft); color:var(--danger); }
+  .sheet-actions{ display:flex; gap:10px; padding:14px 20px 20px; border-top:1px solid var(--line); flex:0 0 auto; }
+  .sheet-actions .btn{ flex:1; }
+
+  /* ---------- TOAST ---------- */
+  .toast{
+    position:fixed; left:50%; bottom:24px; transform:translate(-50%,20px);
+    background:var(--ink); color:#fff; font-size:13px; padding:10px 18px; border-radius:10px;
+    opacity:0; pointer-events:none; transition:all .25s ease; z-index:50; box-shadow:0 10px 25px rgba(0,0,0,0.25);
+  }
+  .toast.show{ opacity:1; transform:translate(-50%,0); }
+
+  @media (max-width:420px){
+    body{ padding:0; }
+    .app{ max-width:100%; border-radius:0; min-height:100vh; border:none; }
+  }
+  @media (prefers-reduced-motion: reduce){ *{ transition:none !important; } }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div class="app active" id="screen-login">
+  <div class="login-wrap">
+    <div class="login-logo" aria-hidden="true">&#128214;</div>
+    <h1>Logbook Magang</h1>
+    <p class="login-sub">FPK Creative</p>
+    <div class="role-toggle">
+      <button class="role-btn active" data-role="siswa" type="button">Siswa Magang</button>
+      <button class="role-btn" data-role="pembimbing" type="button">Pembimbing</button>
+    </div>
+    <div class="login-form">
+      <label for="loginEmail">Email</label>
+      <input id="loginEmail" type="email" placeholder="nama@email.com" />
+      <label for="loginPass">Kata Sandi</label>
+      <input id="loginPass" type="password" placeholder="********" />
+      <button class="btn btn-accent btn-block" id="btnLogin" type="button">Masuk</button>
+    </div>
+    <p class="login-forgot">Lupa kata sandi?</p>
+    <p class="login-hint">Mockup — isi apa saja lalu tekan Masuk.</p>
+  </div>
+</div>
+
+<!-- ============ APP: SISWA ============ -->
+<div class="app" id="screen-app-siswa">
+  <div class="header">
+    <div class="header-id">
+      <div class="avatar" aria-hidden="true">AP</div>
+      <div class="who">
+        <p class="greeting greeting-text">Selamat datang</p>
+        <p class="name">Anisa Putri Wardani</p>
+        <p class="org">SMK Negeri 1 Temanggung &middot; FPK Creative</p>
+      </div>
+    </div>
+    <button class="logout-btn" id="logoutSiswa" type="button">Keluar</button>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" role="tab" aria-selected="true" data-tab="ringkasan" type="button">Ringkasan</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="catatan" type="button">Catatan Harian</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="presensi" type="button">Presensi</button>
+  </nav>
+
+  <!-- RINGKASAN -->
+  <section id="ringkasan" class="tab-content active">
+    <div class="progress-wrap">
+      <div class="ring-box">
+        <svg viewBox="0 0 100 100">
+          <circle class="ring-bg" cx="50" cy="50" r="42"></circle>
+          <circle class="ring-fill" id="ringFill" cx="50" cy="50" r="42"></circle>
+        </svg>
+        <div class="ring-label"><span class="pct">23%</span><span class="txt">jam magang</span></div>
+      </div>
+      <div class="progress-meta">
+        <h3>120 dari 520 jam</h3>
+        <p>Hari ke-15 &middot; target selesai 30 Sep 2026</p>
+        <div class="meta-row"><span>Mulai 1 Jul</span><span>Sisa 400 jam</span></div>
+      </div>
+    </div>
+
+    <div class="stat-mini">
+      <div class="box"><div class="n">15</div><div class="l">Hari terlaksana</div></div>
+      <div class="box"><div class="n">14</div><div class="l">Hari hadir bulan ini</div></div>
+    </div>
+
+    <p class="section-title">Catatan Terbaru</p>
+    <div class="entry-list" id="ringkasanEntries"></div>
+  </section>
+
+  <!-- CATATAN HARIAN -->
+  <section id="catatan" class="tab-content">
+    <div class="section-head">
+      <p class="section-title" style="margin:0;">Semua Catatan</p>
+      <button class="btn btn-accent" id="toggleForm" type="button">+ Tambah</button>
+    </div>
+
+    <div class="add-form" id="addForm">
+      <div class="field-row">
+        <div><label for="f-tanggal">Tanggal</label><input id="f-tanggal" type="date" /></div>
+        <div><label for="f-mulai">Jam</label><input id="f-mulai" type="time" /></div>
+      </div>
+      <div class="full">
+        <label for="f-kegiatan">Kegiatan</label>
+        <textarea id="f-kegiatan" placeholder="Uraikan kegiatan hari ini..."></textarea>
+        <p class="field-error" id="f-kegiatan-error">Kegiatan wajib diisi sebelum menyimpan.</p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-outline" id="cancelForm" type="button">Batal</button>
+        <button class="btn btn-accent" id="btnSimpanCatatan" type="button">Simpan</button>
+      </div>
+    </div>
+
+    <div class="entry-list" id="catatanEntries"></div>
+  </section>
+
+  <!-- PRESENSI -->
+  <section id="presensi" class="tab-content">
+    <div class="clock">
+      <div class="time mono" id="liveClock">--:--:--</div>
+      <div class="date" id="liveDate">-</div>
+    </div>
+
+    <div class="map-card" id="mapCard">
+      <div class="map-skeleton skeleton" id="mapSkeleton"></div>
+      <div id="map" style="display:none;"></div>
+    </div>
+
+    <div class="geo-status" id="geoStatus">
+      <div class="pulse"></div>
+      <span id="geoText">Tekan "Absen Masuk" untuk mendeteksi lokasi kamu.</span>
+    </div>
+
+    <div class="presensi-actions">
+      <button class="btn btn-accent" id="btnMasuk" type="button">Absen Masuk</button>
+      <button class="btn btn-outline" id="btnKeluar" type="button" disabled>Absen Keluar</button>
+    </div>
+
+    <p class="section-title">Riwayat Hari Ini</p>
+    <div class="today-log" id="todayLog">
+      <div class="empty-log">Belum ada presensi hari ini.</div>
+    </div>
+  </section>
+
+  <footer class="note">Lokasi kantor pada peta adalah contoh. Presensi dianggap sah bila berada dalam radius 100 m dari titik kantor.</footer>
+</div>
+
+<!-- ============ APP: PEMBIMBING ============ -->
+<div class="app" id="screen-app-pembimbing">
+  <div class="header">
+    <div class="header-id">
+      <div class="avatar" aria-hidden="true">FR</div>
+      <div class="who">
+        <p class="greeting greeting-text">Selamat datang</p>
+        <p class="name">Bpk. Fajar Ramadhan</p>
+        <p class="org">Pembimbing Lapangan &middot; FPK Creative</p>
+      </div>
+    </div>
+    <button class="logout-btn" id="logoutPembimbing" type="button">Keluar</button>
+  </div>
+
+  <div class="tab-content active" style="padding-top:20px;">
+    <!-- LIST -->
+    <div id="pembimbingList">
+      <p class="section-title">Anak Magang</p>
+      <div id="studentList"></div>
+    </div>
+
+    <!-- DETAIL -->
+    <div id="pembimbingDetail" style="display:none;">
+      <button class="back-btn" id="backToList" type="button">&larr; Kembali ke daftar</button>
+      <p class="section-title" id="studentDetailName" style="margin-bottom:2px;"></p>
+      <p style="font-size:11.5px;color:var(--ink-faint);margin:0 0 16px;" id="studentDetailSub"></p>
+      <div class="entry-list" id="studentEntries"></div>
+    </div>
+  </div>
+
+  <footer class="note">Tekan sebuah catatan untuk melihat detail dan memberikan paraf persetujuan.</footer>
+</div>
+
+<!-- ============ DETAIL SHEET (shared) ============ -->
+<div class="overlay" id="overlay"></div>
+<div class="detail-sheet" id="detailSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-header">
+    <div>
+      <div class="sheet-day" id="dTitle">-</div>
+      <div class="sheet-time mono" id="dTime">-</div>
+    </div>
+    <button class="icon-btn" id="closeDetail" type="button">&#10005;</button>
+  </div>
+  <div class="sheet-body">
+    <div class="sheet-field"><span class="k">Kegiatan</span><p id="dKegiatan"></p></div>
+    <div class="sheet-field" id="dKendalaWrap"><span class="k">Kendala</span><p id="dKendala"></p></div>
+    <div class="sheet-field" id="dSolusiWrap"><span class="k">Solusi</span><p id="dSolusi"></p></div>
+    <div class="sheet-field"><span class="k">Hasil / Output</span><p id="dOutput"></p></div>
+    <div class="sheet-status" id="dStatus"></div>
+  </div>
+  <div class="sheet-actions" id="sheetActions" style="display:none;">
+    <button class="btn btn-danger-outline" id="btnTolak" type="button">Tolak</button>
+    <button class="btn btn-accent" id="btnSetuju" type="button">Setujui</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const dayNames = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  const monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+
+  function formatDateID(iso){
+    const d = new Date(iso + 'T00:00:00');
+    return `${d.getDate()} ${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  function initials(name){
+    return name.split(' ').slice(0,2).map(w => w[0]).join('').toUpperCase();
+  }
+
+  // ---------- TOAST ----------
+  let toastTimer;
+  function showToast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  // ---------- DATA ----------
+  let myEntries = [
+    { id:'a1', day:'Jumat', date:'17 Jul 2026', time:'08:00\u201316:00',
+      kegiatan:'Membuat halaman ringkasan dashboard dengan React dan menyambungkan ke API dummy.',
+      kendala:'Data dari API kadang kosong saat pertama kali dimuat.', solusi:'',
+      output:'Komponen dashboard versi pertama siap direview pembimbing.',
+      status:'ok', approvedBy:'Bpk. Fajar Ramadhan', approvedAt:'17 Jul, 16:20' },
+    { id:'a2', day:'Kamis', date:'16 Jul 2026', time:'08:00\u201316:00',
+      kegiatan:'Riset komponen UI tabel data dan diskusi struktur database dengan tim.',
+      kendala:'Skema database awal belum mendukung relasi multi-cabang.',
+      solusi:'Menambahkan tabel penghubung setelah diskusi dengan pembimbing.',
+      output:'Skema database baru disepakati tim.',
+      status:'ok', approvedBy:'Bpk. Fajar Ramadhan', approvedAt:'16 Jul, 16:05' },
+    { id:'a3', day:'Rabu', date:'15 Jul 2026', time:'08:00\u201315:30',
+      kegiatan:'Instalasi tools development dan membaca dokumentasi proyek yang sedang berjalan.',
+      kendala:'', solusi:'', output:'Environment kerja siap digunakan.', status:'pending' }
+  ];
+
+  const students = [
+    { id:'s1', name:'Anisa Putri Wardani', sekolah:'SMK N 1 Temanggung \u00b7 RPL', progress:23, entries: myEntries },
+    { id:'s2', name:'Bagas Setiawan', sekolah:'SMK N 2 Temanggung \u00b7 TKJ', progress:41, entries:[
+        { id:'b1', day:'Jumat', date:'17 Jul 2026', time:'08:00\u201316:00',
+          kegiatan:'Konfigurasi jaringan LAN kantor dan dokumentasi topologi jaringan.',
+          kendala:'Salah satu kabel switch rusak sehingga satu ruangan sempat offline.', solusi:'',
+          output:'Topologi jaringan terdokumentasi lengkap.', status:'pending' },
+        { id:'b2', day:'Kamis', date:'16 Jul 2026', time:'08:00\u201316:00',
+          kegiatan:'Instalasi ulang server internal dan backup data lama.',
+          kendala:'', solusi:'', output:'Server siap dipakai kembali.',
+          status:'ok', approvedBy:'Bpk. Fajar Ramadhan', approvedAt:'16 Jul, 17:00' }
+      ] },
+    { id:'s3', name:'Citra Amelia', sekolah:'SMK Muhammadiyah Temanggung \u00b7 MM', progress:5, entries: [] }
+  ];
+
+  // ---------- ENTRY RENDER ----------
+  function entryStatusMeta(status){
+    if(status === 'ok') return { dot:'', label:'Disetujui pembimbing', cls:'ok' };
+    if(status === 'pending') return { dot:'pending', label:'Menunggu paraf', cls:'pending' };
+    return { dot:'rejected', label:'Perlu direvisi', cls:'rejected' };
+  }
+
+  function renderEntries(container, list, opts){
+    opts = opts || {};
+    container.innerHTML = '';
+    if(!list.length){
+      container.innerHTML = `<div class="empty-state"><div class="icon">&#128221;</div><p>${opts.emptyText || 'Belum ada catatan.'}</p></div>`;
+      return;
+    }
+    list.forEach(e => {
+      const meta = entryStatusMeta(e.status);
+      const div = document.createElement('div');
+      div.className = 'entry';
+      div.innerHTML = `
+        <div class="dot ${meta.dot}"></div>
+        <div class="entry-main">
+          <div class="entry-top"><span class="day">${e.day}, ${e.date}</span><span class="time mono">${e.time}</span></div>
+          <p class="entry-desc">${e.kegiatan}</p>
+          <div class="entry-status ${meta.cls}">${meta.label}</div>
+        </div>`;
+      div.addEventListener('click', () => openDetail(e, !!opts.allowActions));
+      container.appendChild(div);
+    });
+  }
+
+  function skeletonRows(n){
+    let html = '';
+    for(let i=0;i<n;i++){
+      html += `<div class="skel-row">
+        <div class="skeleton" style="width:8px;height:8px;border-radius:50%;margin-top:6px;flex:0 0 8px;"></div>
+        <div style="flex:1;">
+          <div class="skeleton" style="height:12px;width:60%;margin-bottom:8px;"></div>
+          <div class="skeleton" style="height:10px;width:92%;margin-bottom:6px;"></div>
+          <div class="skeleton" style="height:10px;width:38%;"></div>
+        </div>
+      </div>`;
+    }
+    return html;
+  }
+
+  // ---------- DETAIL SHEET ----------
+  let activeEntry = null;
+  let currentPembimbingRenderFn = null;
+
+  function openDetail(entry, allowActions){
+    activeEntry = entry;
+    document.getElementById('dTitle').textContent = entry.day + ', ' + entry.date;
+    document.getElementById('dTime').textContent = entry.time;
+    document.getElementById('dKegiatan').textContent = entry.kegiatan;
+
+    const kw = document.getElementById('dKendalaWrap');
+    if(entry.kendala){ kw.style.display=''; document.getElementById('dKendala').textContent = entry.kendala; }
+    else { kw.style.display = 'none'; }
+
+    const sw = document.getElementById('dSolusiWrap');
+    if(entry.solusi){ sw.style.display=''; document.getElementById('dSolusi').textContent = entry.solusi; }
+    else { sw.style.display = 'none'; }
+
+    document.getElementById('dOutput').textContent = entry.output || '\u2013';
+
+    const statusEl = document.getElementById('dStatus');
+    statusEl.className = 'sheet-status' + (entry.status !== 'ok' ? ' ' + entry.status : '');
+    statusEl.textContent = entry.status === 'ok'
+      ? `Disetujui oleh ${entry.approvedBy || 'pembimbing'} \u00b7 ${entry.approvedAt || ''}`
+      : entry.status === 'pending' ? 'Menunggu paraf pembimbing' : 'Dikembalikan untuk revisi';
+
+    document.getElementById('sheetActions').style.display = allowActions ? 'flex' : 'none';
+    document.getElementById('overlay').classList.add('show');
+    document.getElementById('detailSheet').classList.add('show');
+  }
+  function closeSheet(){
+    document.getElementById('overlay').classList.remove('show');
+    document.getElementById('detailSheet').classList.remove('show');
+  }
+  document.getElementById('overlay').addEventListener('click', closeSheet);
+  document.getElementById('closeDetail').addEventListener('click', closeSheet);
+
+  document.getElementById('btnSetuju').addEventListener('click', () => {
+    if(!activeEntry) return;
+    activeEntry.status = 'ok';
+    const now = new Date();
+    activeEntry.approvedBy = 'Bpk. Fajar Ramadhan';
+    activeEntry.approvedAt = `${now.getDate()} ${monthNames[now.getMonth()]}, ${now.toLocaleTimeString('id-ID',{hour12:false})}`;
+    closeSheet();
+    showToast('Catatan disetujui');
+    if(currentPembimbingRenderFn) currentPembimbingRenderFn();
+    renderStudentList();
+  });
+  document.getElementById('btnTolak').addEventListener('click', () => {
+    if(!activeEntry) return;
+    activeEntry.status = 'rejected';
+    closeSheet();
+    showToast('Catatan dikembalikan untuk revisi');
+    if(currentPembimbingRenderFn) currentPembimbingRenderFn();
+    renderStudentList();
+  });
+
+  // ---------- LOGIN ----------
+  let selectedRole = 'siswa';
+  document.querySelectorAll('.role-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.role-btn').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      selectedRole = b.dataset.role;
+    });
+  });
+
+  document.getElementById('btnLogin').addEventListener('click', () => {
+    const btn = document.getElementById('btnLogin');
+    btn.disabled = true;
+    btn.textContent = 'Memproses...';
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = 'Masuk';
+      document.getElementById('screen-login').classList.remove('active');
+      if(selectedRole === 'siswa'){
+        document.getElementById('screen-app-siswa').classList.add('active');
+        initSiswaApp();
+      } else {
+        document.getElementById('screen-app-pembimbing').classList.add('active');
+        initPembimbingApp();
+      }
+    }, 700);
+  });
+
+  function goToLogin(){
+    document.getElementById('screen-app-siswa').classList.remove('active');
+    document.getElementById('screen-app-pembimbing').classList.remove('active');
+    document.getElementById('screen-login').classList.add('active');
+  }
+  document.getElementById('logoutSiswa').addEventListener('click', goToLogin);
+  document.getElementById('logoutPembimbing').addEventListener('click', goToLogin);
+
+  // ---------- GREETING & CLOCK ----------
+  function setGreeting(){
+    const h = new Date().getHours();
+    const text = h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam';
+    document.querySelectorAll('.greeting-text').forEach(el => el.textContent = text);
+  }
+  setGreeting();
+
+  const clockEl = document.getElementById('liveClock');
+  const dateEl = document.getElementById('liveDate');
+  function tickClock(){
+    const now = new Date();
+    clockEl.textContent = now.toLocaleTimeString('id-ID', { hour12:false });
+    dateEl.textContent = `${dayNames[now.getDay()]}, ${now.getDate()} ${monthNames[now.getMonth()]} ${now.getFullYear()}`;
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // ---------- PROGRESS RING ----------
+  const ringFill = document.getElementById('ringFill');
+  const ringR = 42, circumference = 2 * Math.PI * ringR, pct = 0.23;
+  ringFill.style.strokeDasharray = circumference;
+  ringFill.style.strokeDashoffset = circumference;
+
+  // ---------- SISWA TABS ----------
+  const tabBtns = document.querySelectorAll('#screen-app-siswa .tab-btn');
+  const tabContents = document.querySelectorAll('#screen-app-siswa .tab-content');
+  let mapInitialized = false;
+
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected','false'); });
+      tabContents.forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected','true');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+      if(btn.dataset.tab === 'presensi' && !mapInitialized) loadMapWithSkeleton();
+    });
+  });
+
+  function loadMapWithSkeleton(){
+    mapInitialized = true;
+    setTimeout(() => {
+      document.getElementById('mapSkeleton').style.display = 'none';
+      document.getElementById('map').style.display = 'block';
+      initMap();
+    }, 500);
+  }
+
+  // ---------- SISWA APP INIT ----------
+  function initSiswaApp(){
+    tabBtns.forEach((b,i) => { b.classList.toggle('active', i===0); b.setAttribute('aria-selected', i===0 ? 'true':'false'); });
+    tabContents.forEach(c => c.classList.remove('active'));
+    document.getElementById('ringkasan').classList.add('active');
+
+    const ringList = document.getElementById('ringkasanEntries');
+    const catList = document.getElementById('catatanEntries');
+    ringList.innerHTML = skeletonRows(2);
+    catList.innerHTML = skeletonRows(3);
+
+    requestAnimationFrame(() => { ringFill.style.strokeDashoffset = circumference * (1 - pct); });
+
+    setTimeout(() => {
+      renderEntries(ringList, myEntries.slice(0,2), { allowActions:false });
+      renderEntries(catList, myEntries, { allowActions:false });
+    }, 500);
+
+    mapInitialized = false;
+    document.getElementById('mapSkeleton').style.display = 'block';
+    document.getElementById('map').style.display = 'none';
+    document.getElementById('todayLog').innerHTML = '<div class="empty-log">Belum ada presensi hari ini.</div>';
+    document.getElementById('btnMasuk').disabled = false;
+    document.getElementById('btnKeluar').disabled = true;
+    setStatus('', 'Tekan "Absen Masuk" untuk mendeteksi lokasi kamu.');
+  }
+
+  // ---------- ADD FORM ----------
+  const toggleBtn = document.getElementById('toggleForm');
+  const addForm = document.getElementById('addForm');
+  document.getElementById('cancelForm').addEventListener('click', () => addForm.classList.remove('open'));
+  toggleBtn.addEventListener('click', () => addForm.classList.toggle('open'));
+
+  document.getElementById('btnSimpanCatatan').addEventListener('click', () => {
+    const kegiatanEl = document.getElementById('f-kegiatan');
+    const tanggalEl = document.getElementById('f-tanggal');
+    const jamEl = document.getElementById('f-mulai');
+    const errEl = document.getElementById('f-kegiatan-error');
+
+    if(!kegiatanEl.value.trim()){
+      kegiatanEl.classList.add('input-error');
+      errEl.style.display = 'block';
+      return;
+    }
+    kegiatanEl.classList.remove('input-error');
+    errEl.style.display = 'none';
+
+    const now = new Date();
+    const newEntry = {
+      id: 'new' + Date.now(),
+      day: dayNames[now.getDay()],
+      date: tanggalEl.value ? formatDateID(tanggalEl.value) : `${now.getDate()} ${monthNames[now.getMonth()]} ${now.getFullYear()}`,
+      time: jamEl.value ? `${jamEl.value}\u2013` : '\u2013',
+      kegiatan: kegiatanEl.value.trim(),
+      kendala:'', solusi:'', output:'', status:'pending'
+    };
+    myEntries.unshift(newEntry);
+    renderEntries(document.getElementById('ringkasanEntries'), myEntries.slice(0,2), { allowActions:false });
+    renderEntries(document.getElementById('catatanEntries'), myEntries, { allowActions:false });
+
+    kegiatanEl.value = ''; tanggalEl.value = ''; jamEl.value = '';
+    addForm.classList.remove('open');
+    showToast('Catatan berhasil disimpan');
+  });
+
+  // ---------- MAP + GEOLOCATION ----------
+  const OFFICE = { lat: -7.3145, lng: 110.1728 };
+  const RADIUS_M = 100;
+  let map, userMarker;
+
+  function initMap(){
+    map = L.map('map', { zoomControl:false, attributionControl:false }).setView([OFFICE.lat, OFFICE.lng], 16);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    const officeIcon = L.divIcon({
+      className:'', html:'<div style="width:14px;height:14px;border-radius:50%;background:#3C6B52;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.35);"></div>',
+      iconSize:[14,14], iconAnchor:[7,7]
+    });
+    L.marker([OFFICE.lat, OFFICE.lng], { icon: officeIcon }).addTo(map);
+    L.circle([OFFICE.lat, OFFICE.lng], { radius: RADIUS_M, color:'#3C6B52', weight:1, fillColor:'#3C6B52', fillOpacity:0.08 }).addTo(map);
+  }
+
+  function haversine(lat1, lng1, lat2, lng2){
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+
+  const geoStatus = document.getElementById('geoStatus');
+  const geoText = document.getElementById('geoText');
+  const btnMasuk = document.getElementById('btnMasuk');
+  const btnKeluar = document.getElementById('btnKeluar');
+  const todayLog = document.getElementById('todayLog');
+
+  function setStatus(kind, text){
+    geoStatus.className = 'geo-status ' + kind;
+    geoText.textContent = text;
+  }
+  function addLogRow(label, timeStr, distText){
+    if(todayLog.querySelector('.empty-log')) todayLog.innerHTML = '';
+    const row = document.createElement('div');
+    row.className = 'log-row';
+    row.innerHTML = `<span class="lbl">${label} \u00b7 ${distText}</span><span class="val mono">${timeStr}</span>`;
+    todayLog.appendChild(row);
+  }
+
+  function handlePresensi(type){
+    if(!navigator.geolocation){
+      setStatus('err', 'Perangkat tidak mendukung geolocation.');
+      return;
+    }
+    setStatus('', 'Mendeteksi lokasi kamu...');
+    navigator.geolocation.getCurrentPosition(pos => {
+      const { latitude, longitude } = pos.coords;
+      if(!mapInitialized) loadMapWithSkeleton();
+
+      setTimeout(() => {
+        if(!map) return;
+        if(userMarker) map.removeLayer(userMarker);
+        const userIcon = L.divIcon({
+          className:'', html:'<div style="width:14px;height:14px;border-radius:50%;background:#1E2230;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.35);"></div>',
+          iconSize:[14,14], iconAnchor:[7,7]
+        });
+        userMarker = L.marker([latitude, longitude], { icon:userIcon }).addTo(map);
+        map.setView([latitude, longitude], 16);
+      }, mapInitialized ? 0 : 550);
+
+      const dist = Math.round(haversine(OFFICE.lat, OFFICE.lng, latitude, longitude));
+      const inRadius = dist <= RADIUS_M;
+      const distText = `${dist} m dari kantor`;
+
+      setStatus(inRadius ? 'ok' : 'out',
+        inRadius ? `Dalam radius kantor (${distText}) \u2014 presensi valid.`
+                 : `Di luar radius kantor (${distText}) \u2014 tetap tercatat, akan ditinjau pembimbing.`);
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('id-ID', { hour12:false });
+
+      if(type === 'masuk'){
+        addLogRow('Masuk', timeStr, distText);
+        btnMasuk.disabled = true;
+        btnKeluar.disabled = false;
+        showToast('Absen masuk berhasil dicatat');
+      } else {
+        addLogRow('Keluar', timeStr, distText);
+        btnKeluar.disabled = true;
+        showToast('Absen keluar berhasil dicatat');
+      }
+    }, () => {
+      setStatus('err', 'Tidak dapat mengakses lokasi. Pastikan izin lokasi diaktifkan di browser.');
+    }, { enableHighAccuracy:true, timeout:10000 });
+  }
+  btnMasuk.addEventListener('click', () => handlePresensi('masuk'));
+  btnKeluar.addEventListener('click', () => handlePresensi('keluar'));
+
+  // ---------- PEMBIMBING APP ----------
+  function initPembimbingApp(){
+    document.getElementById('pembimbingDetail').style.display = 'none';
+    document.getElementById('pembimbingList').style.display = 'block';
+    renderStudentList();
+  }
+
+  function renderStudentList(){
+    const container = document.getElementById('studentList');
+    container.innerHTML = '';
+    students.forEach(s => {
+      const pending = s.entries.filter(e => e.status === 'pending').length;
+      const card = document.createElement('div');
+      card.className = 'student-card';
+      card.innerHTML = `
+        <div class="student-avatar">${initials(s.name)}</div>
+        <div class="student-info">
+          <div class="student-name">${s.name}</div>
+          <div class="student-sub">${s.sekolah} \u00b7 ${s.progress}% jam magang</div>
+        </div>
+        ${pending > 0 ? `<span class="student-badge">${pending} baru</span>` : ''}
+        <span class="chevron">&rsaquo;</span>`;
+      card.addEventListener('click', () => openStudentDetail(s));
+      container.appendChild(card);
+    });
+  }
+
+  function openStudentDetail(s){
+    document.getElementById('pembimbingList').style.display = 'none';
+    document.getElementById('pembimbingDetail').style.display = 'block';
+    document.getElementById('studentDetailName').textContent = s.name;
+    document.getElementById('studentDetailSub').textContent = s.sekolah;
+    currentPembimbingRenderFn = () => renderEntries(
+      document.getElementById('studentEntries'), s.entries,
+      { allowActions:true, emptyText:'Belum ada catatan dari anak magang ini.' }
+    );
+    currentPembimbingRenderFn();
+  }
+  document.getElementById('backToList').addEventListener('click', () => {
+    document.getElementById('pembimbingDetail').style.display = 'none';
+    document.getElementById('pembimbingList').style.display = 'block';
+    renderStudentList();
+  });
+</script>
+</body>
+</html>

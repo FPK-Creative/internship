@@ -1,0 +1,79 @@
+import { useState } from "react";
+import { AuthProvider, useAuth } from "./auth";
+import { Login } from "./Login";
+import { Dashboard } from "./Dashboard";
+import { Logbook } from "./Logbook";
+import { Attendance } from "./Attendance";
+import { Supervisor } from "./Supervisor";
+
+function Content() {
+  const { user, loading, logout } = useAuth();
+  const [tab, setTab] = useState<"ringkasan" | "catatan" | "presensi">("ringkasan");
+
+  if (loading) return (
+    <div className="app" style={{ padding: 40, textAlign: "center", color: "#9CA3AF" }}>
+      <div className="skeleton skel-row" style={{ height: 80, borderRadius: 12 }} />
+      <div className="skeleton skel-row" style={{ height: 60, marginTop: 12 }} />
+      <div className="skeleton skel-row" style={{ height: 80, marginTop: 12 }} />
+    </div>
+  );
+  if (!user) return <Login />;
+
+  if (user.peran === "siswa") {
+    return (
+      <div className="app active">
+        <div className="header">
+          <div className="header-id">
+            <div className="avatar" aria-hidden="true">{user.nama.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase()}</div>
+            <div className="who">
+              <p className="greeting greeting-text">Selamat datang</p>
+              <p className="name">{user.nama}</p>
+              <p className="org">{user.sekolah || "Siswa Magang"} &middot; FPK Creative</p>
+            </div>
+          </div>
+          <button className="logout-btn" onClick={logout}>Keluar</button>
+        </div>
+
+        <nav className="tabs" role="tablist">
+          {(["ringkasan", "catatan", "presensi"] as const).map(t => (
+            <button key={t} className={`tab-btn ${tab === t ? "active" : ""}`} role="tab" aria-selected={tab === t}
+              onClick={() => setTab(t)}>{t === "ringkasan" ? "Ringkasan" : t === "catatan" ? "Catatan Harian" : "Presensi"}</button>
+          ))}
+        </nav>
+
+        {tab === "ringkasan" && <Dashboard />}
+        {tab === "catatan" && <Logbook />}
+        {tab === "presensi" && <Attendance />}
+
+        <footer className="note" style={{ borderTop: "1px solid var(--line)", padding: "14px 24px 22px", fontSize: 11, color: "var(--ink-faint)" }}>
+          Presensi dianggap sah bila berada dalam radius 100 m dari titik kantor.
+        </footer>
+      </div>
+    );
+  }
+
+  // Pembimbing
+  return (
+    <div className="app active">
+      <div className="header">
+        <div className="header-id">
+          <div className="avatar" aria-hidden="true">{user.nama.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase()}</div>
+          <div className="who">
+            <p className="greeting greeting-text">Selamat datang</p>
+            <p className="name">{user.nama}</p>
+            <p className="org">{user.peran === "admin" ? "Administrator" : "Pembimbing Lapangan"} &middot; FPK Creative</p>
+          </div>
+        </div>
+        <button className="logout-btn" onClick={logout}>Keluar</button>
+      </div>
+      <Supervisor />
+      <footer className="note" style={{ borderTop: "1px solid var(--line)", padding: "14px 24px 22px", fontSize: 11, color: "var(--ink-faint)" }}>
+        Tekan catatan untuk memberikan paraf persetujuan.
+      </footer>
+    </div>
+  );
+}
+
+export function App() {
+  return <AuthProvider><Content /></AuthProvider>;
+}

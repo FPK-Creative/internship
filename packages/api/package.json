@@ -1,0 +1,27 @@
+{
+  "name": "@logbook/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply logbook-db --local",
+    "db:migrate:prod": "wrangler d1 migrations apply logbook-db --remote",
+    "db:seed:local": "wrangler d1 execute logbook-db --local --file=./seed.sql",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@logbook/shared": "*",
+    "hono": "^4.6.0",
+    "drizzle-orm": "^0.40.0",
+    "bcryptjs": "^2.4.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^3.99.0",
+    "drizzle-kit": "^0.30.0",
+    "@types/bcryptjs": "^2.4.6"
+  }
+}
