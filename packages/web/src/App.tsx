@@ -44,10 +44,6 @@ function Content() {
         {tab === "ringkasan" && <Dashboard />}
         {tab === "catatan" && <Logbook />}
         {tab === "presensi" && <Attendance />}
-
-        <footer className="note" style={{ borderTop: "1px solid var(--line)", padding: "14px 24px 22px", fontSize: 11, color: "var(--ink-faint)" }}>
-          Presensi dianggap sah bila berada dalam radius 100 m dari titik kantor.
-        </footer>
       </div>
     );
   }
