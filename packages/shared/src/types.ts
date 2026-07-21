@@ -47,3 +47,112 @@ export interface DashboardData {
   hariHadirBulanIni: number;
   recentEntries: LogbookEntry[];
 }
+
+export interface OfficeRecord {
+  id: number;
+  nama: string;
+  alamat: string | null;
+  latitude: number;
+  longitude: number;
+  radiusMeter: number;
+}
+
+export interface InternshipRecord {
+  id: number;
+  siswaId: number;
+  pembimbingId: number;
+  officeId: number | null;
+  perusahaan: string;
+  posisi: string | null;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  targetJam: number;
+  createdAt: number;
+}
+
+export interface AttendanceRecord {
+  id: number;
+  siswaId: number;
+  tipe: AttendanceType;
+  waktu: number;
+  latitude: number;
+  longitude: number;
+  jarakMeter: number;
+  statusValid: boolean;
+  createdAt: number;
+}
+
+export interface AdminUser extends SafeUser {
+  createdAt: number;
+}
+
+export interface AdminOffice extends OfficeRecord {}
+
+export interface AdminInternship extends InternshipRecord {
+  siswaNama: string;
+  pembimbingNama: string;
+  officeNama: string | null;
+}
+
+export interface AdminAttendanceRecord extends AttendanceRecord {
+  siswaNama: string;
+  siswaEmail: string;
+}
+
+export interface AdminLogbookRecord extends LogbookEntry {
+  siswaNama: string;
+  siswaEmail: string;
+  approverNama: string | null;
+}
+
+export interface UpsertUserInput {
+  nama: string;
+  email: string;
+  peran: Role;
+  sekolah?: string | null;
+  perusahaan?: string | null;
+  password?: string;
+}
+
+export interface UpsertOfficeInput {
+  nama: string;
+  alamat?: string | null;
+  latitude: number;
+  longitude: number;
+  radiusMeter?: number;
+}
+
+export interface UpsertInternshipInput {
+  siswaId: number;
+  pembimbingId: number;
+  officeId?: number | null;
+  perusahaan: string;
+  posisi?: string | null;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  targetJam: number;
+}
+
+export interface LogbookReviewInput {
+  status: EntryStatus;
+  catatanRevisi?: string | null;
+}
+
+export interface AdminOverview {
+  summary: {
+    totalUsers: number;
+    totalSiswa: number;
+    totalPembimbing: number;
+    totalAdmin: number;
+    totalInternships: number;
+    totalOffices: number;
+    totalAttendance: number;
+    totalLogbooks: number;
+    pendingLogbooks: number;
+  };
+  users: AdminUser[];
+  internships: AdminInternship[];
+  offices: AdminOffice[];
+  attendance: AdminAttendanceRecord[];
+  logbooks: AdminLogbookRecord[];
+}

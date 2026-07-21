@@ -1,0 +1,74 @@
+import { Hono } from "hono";
+import type { Context } from "hono";
+import { eq } from "drizzle-orm";
+import type { LogbookReviewInput } from "@logbook/shared";
+import { internships, logbookEntries } from "@logbook/shared";
+import type { Env } from "../types";
+import { dbMiddleware } from "../db-middleware";
+import { requireAnyRole, requireAuth } from "../middleware";
+import { getAllAttendance, getAllLogbooks, updateLogbookStatus } from "./admin";
+
+export const supervisorRoutes = new Hono<Env>();
+
+supervisorRoutes.use("*", dbMiddleware);
+supervisorRoutes.use("*", requireAuth, requireAnyRole("pembimbing", "admin"));
+
+function parseId(param: string): number | null {
+  const id = Number(param);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function normalizeReviewPayload(body: any): LogbookReviewInput | null {
+  const status = body?.status;
+  if (!["pending", "approved", "rejected"].includes(status)) return null;
+  return {
+    status,
+    catatanRevisi: typeof body?.catatanRevisi === "string" ? body.catatanRevisi.trim() || null : null,
+  };
+}
+
+async function getAssignedSiswaIds(c: Context<Env>) {
+  const db = c.get("db");
+  const user = c.get("user");
+  if (user.peran === "admin") return null;
+
+  const rows = await db.select().from(internships).where(eq(internships.pembimbingId, user.id));
+  return rows.map((row) => row.siswaId);
+}
+
+supervisorRoutes.get("/logbook", async (c) => {
+  const db = c.get("db");
+  const assignedIds = await getAssignedSiswaIds(c);
+  const items = await getAllLogbooks(db);
+  const logbooks = assignedIds ? items.filter((item) => assignedIds.includes(item.siswaId)) : items;
+  return c.json({ logbooks });
+});
+
+supervisorRoutes.patch("/logbook/:id", async (c) => {
+  const db = c.get("db");
+  const user = c.get("user");
+  const id = parseId(c.req.param("id"));
+  const payload = normalizeReviewPayload(await c.req.json());
+  if (!id || !payload) return c.json({ error: "Payload review tidak valid" }, 400);
+
+  const [entry] = await db.select().from(logbookEntries).where(eq(logbookEntries.id, id));
+  if (!entry) return c.json({ error: "Catatan logbook tidak ditemukan" }, 404);
+
+  if (user.peran !== "admin") {
+    const assignedIds = await getAssignedSiswaIds(c);
+    if (!assignedIds?.includes(entry.siswaId)) {
+      return c.json({ error: "Catatan ini bukan milik siswa bimbingan Anda" }, 403);
+    }
+  }
+
+  const updated = await updateLogbookStatus(db, id, user.id, payload);
+  return c.json({ logbook: updated });
+});
+
+supervisorRoutes.get("/attendance", async (c) => {
+  const db = c.get("db");
+  const assignedIds = await getAssignedSiswaIds(c);
+  const items = await getAllAttendance(db);
+  const attendance = assignedIds ? items.filter((item) => assignedIds.includes(item.siswaId)) : items;
+  return c.json({ attendance });
+});

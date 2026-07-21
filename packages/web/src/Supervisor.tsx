@@ -1,10 +1,779 @@
-export function Supervisor() {
+import { useEffect, useMemo, useState } from "react";
+import { api } from "./api";
+import type {
+  AdminAttendanceRecord,
+  AdminInternship,
+  AdminLogbookRecord,
+  AdminOverview,
+  AdminUser,
+  EntryStatus,
+  OfficeRecord,
+  SafeUser,
+} from "@logbook/shared";
+
+type BackofficeTab = "overview" | "users" | "internships" | "offices" | "attendance" | "logbook";
+type MentorTab = "logbook" | "attendance";
+type DeleteDialogState = {
+  path: string;
+  label: string;
+  forceAllowed: boolean;
+  stage: "confirm" | "force";
+  message: string;
+} | null;
+
+const ADMIN_TABS: Array<{ id: BackofficeTab; label: string }> = [
+  { id: "overview", label: "Ringkasan" },
+  { id: "users", label: "Users" },
+  { id: "internships", label: "Magang" },
+  { id: "offices", label: "Office" },
+  { id: "attendance", label: "Presensi" },
+  { id: "logbook", label: "Logbook" },
+];
+
+const MENTOR_TABS: Array<{ id: MentorTab; label: string }> = [
+  { id: "logbook", label: "Logbook" },
+  { id: "attendance", label: "Presensi" },
+];
+
+const emptyUserForm = {
+  nama: "",
+  email: "",
+  peran: "siswa",
+  sekolah: "",
+  perusahaan: "",
+  password: "",
+};
+
+const emptyOfficeForm = {
+  nama: "",
+  alamat: "",
+  latitude: "",
+  longitude: "",
+  radiusMeter: "100",
+};
+
+const emptyInternshipForm = {
+  siswaId: "",
+  pembimbingId: "",
+  officeId: "",
+  perusahaan: "FPK Creative",
+  posisi: "",
+  tanggalMulai: "",
+  tanggalSelesai: "",
+  targetJam: "520",
+};
+
+function formatDate(date: string) {
+  return new Date(`${date}T00:00:00`).toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatDateTime(timestamp: number) {
+  return new Date(timestamp).toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function statusLabel(status: EntryStatus) {
+  if (status === "approved") return "Disetujui";
+  if (status === "rejected") return "Ditolak";
+  return "Pending";
+}
+
+function metric(label: string, value: number, tone?: "warn") {
   return (
-    <div className="tab-content active" style={{ paddingTop: 20 }}>
-      <div className="empty-state">
-        <div className="icon">&#128101;</div>
-        <p>Daftar anak magang dan review catatan akan tersambung ke API.</p>
-      </div>
+    <div className={`admin-metric ${tone === "warn" ? "warn" : ""}`}>
+      <div className="admin-metric__value">{value}</div>
+      <div className="admin-metric__label">{label}</div>
     </div>
+  );
+}
+
+export function Supervisor({ user }: { user: SafeUser }) {
+  const isAdmin = user.peran === "admin";
+  const [tab, setTab] = useState<BackofficeTab | MentorTab>(isAdmin ? "overview" : "logbook");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [mentorLogbooks, setMentorLogbooks] = useState<AdminLogbookRecord[]>([]);
+  const [mentorAttendance, setMentorAttendance] = useState<AdminAttendanceRecord[]>([]);
+
+  const [userEditorOpen, setUserEditorOpen] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [userForm, setUserForm] = useState(emptyUserForm);
+
+  const [officeEditorOpen, setOfficeEditorOpen] = useState(false);
+  const [editingOfficeId, setEditingOfficeId] = useState<number | null>(null);
+  const [officeForm, setOfficeForm] = useState(emptyOfficeForm);
+
+  const [internshipEditorOpen, setInternshipEditorOpen] = useState(false);
+  const [editingInternshipId, setEditingInternshipId] = useState<number | null>(null);
+  const [internshipForm, setInternshipForm] = useState(emptyInternshipForm);
+  const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState>(null);
+
+  async function loadData() {
+    setLoading(true);
+    setError("");
+    try {
+      if (isAdmin) {
+        const data = await api<AdminOverview>("/api/admin/overview");
+        setOverview(data);
+      } else {
+        const [logbookRes, attendanceRes] = await Promise.all([
+          api<{ logbooks: AdminLogbookRecord[] }>("/api/pembimbing/logbook"),
+          api<{ attendance: AdminAttendanceRecord[] }>("/api/pembimbing/attendance"),
+        ]);
+        setMentorLogbooks(logbookRes.logbooks);
+        setMentorAttendance(attendanceRes.attendance);
+      }
+    } catch (err: any) {
+      setError(err.message || "Gagal memuat data dashboard.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setTab(isAdmin ? "overview" : "logbook");
+    void loadData();
+  }, [isAdmin]);
+
+  const users = overview?.users ?? [];
+  const offices = overview?.offices ?? [];
+  const internships = overview?.internships ?? [];
+  const attendance = isAdmin ? overview?.attendance ?? [] : mentorAttendance;
+  const logbooks = isAdmin ? overview?.logbooks ?? [] : mentorLogbooks;
+
+  const filteredUsers = useMemo(() => {
+    const term = search.toLowerCase();
+    return users.filter((item) =>
+      [item.nama, item.email, item.peran, item.sekolah ?? "", item.perusahaan ?? ""].some((value) =>
+        value.toLowerCase().includes(term),
+      ),
+    );
+  }, [search, users]);
+
+  const filteredOffices = useMemo(() => {
+    const term = search.toLowerCase();
+    return offices.filter((item) =>
+      [item.nama, item.alamat ?? ""].some((value) => value.toLowerCase().includes(term)),
+    );
+  }, [offices, search]);
+
+  const filteredInternships = useMemo(() => {
+    const term = search.toLowerCase();
+    return internships.filter((item) =>
+      [item.siswaNama, item.pembimbingNama, item.perusahaan, item.posisi ?? "", item.officeNama ?? ""].some((value) =>
+        value.toLowerCase().includes(term),
+      ),
+    );
+  }, [internships, search]);
+
+  const filteredAttendance = useMemo(() => {
+    const term = search.toLowerCase();
+    return attendance.filter((item) =>
+      [item.siswaNama, item.siswaEmail, item.tipe, item.statusValid ? "valid" : "tidak valid"].some((value) =>
+        value.toLowerCase().includes(term),
+      ),
+    );
+  }, [attendance, search]);
+
+  const filteredLogbooks = useMemo(() => {
+    const term = search.toLowerCase();
+    return logbooks.filter((item) =>
+      [item.siswaNama, item.siswaEmail, item.kegiatan, item.status, item.catatanRevisi ?? ""].some((value) =>
+        value.toLowerCase().includes(term),
+      ),
+    );
+  }, [logbooks, search]);
+
+  function resetUserEditor() {
+    setEditingUserId(null);
+    setUserForm(emptyUserForm);
+    setUserEditorOpen(false);
+  }
+
+  function resetOfficeEditor() {
+    setEditingOfficeId(null);
+    setOfficeForm(emptyOfficeForm);
+    setOfficeEditorOpen(false);
+  }
+
+  function resetInternshipEditor() {
+    setEditingInternshipId(null);
+    setInternshipForm(emptyInternshipForm);
+    setInternshipEditorOpen(false);
+  }
+
+  async function saveUser() {
+    setSubmitting(true);
+    setError("");
+    try {
+      const body = {
+        ...userForm,
+        sekolah: userForm.sekolah || null,
+        perusahaan: userForm.perusahaan || null,
+        password: userForm.password || undefined,
+      };
+      if (editingUserId) {
+        await api(`/api/admin/users/${editingUserId}`, { method: "PATCH", body: JSON.stringify(body) });
+      } else {
+        await api("/api/admin/users", { method: "POST", body: JSON.stringify(body) });
+      }
+      resetUserEditor();
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || "Gagal menyimpan user.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function saveOffice() {
+    setSubmitting(true);
+    setError("");
+    try {
+      const body = {
+        ...officeForm,
+        alamat: officeForm.alamat || null,
+        latitude: Number(officeForm.latitude),
+        longitude: Number(officeForm.longitude),
+        radiusMeter: Number(officeForm.radiusMeter),
+      };
+      if (editingOfficeId) {
+        await api(`/api/admin/offices/${editingOfficeId}`, { method: "PATCH", body: JSON.stringify(body) });
+      } else {
+        await api("/api/admin/offices", { method: "POST", body: JSON.stringify(body) });
+      }
+      resetOfficeEditor();
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || "Gagal menyimpan office.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function saveInternship() {
+    setSubmitting(true);
+    setError("");
+    try {
+      const body = {
+        ...internshipForm,
+        siswaId: Number(internshipForm.siswaId),
+        pembimbingId: Number(internshipForm.pembimbingId),
+        officeId: internshipForm.officeId ? Number(internshipForm.officeId) : null,
+        targetJam: Number(internshipForm.targetJam),
+        posisi: internshipForm.posisi || null,
+      };
+      if (editingInternshipId) {
+        await api(`/api/admin/internships/${editingInternshipId}`, { method: "PATCH", body: JSON.stringify(body) });
+      } else {
+        await api("/api/admin/internships", { method: "POST", body: JSON.stringify(body) });
+      }
+      resetInternshipEditor();
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || "Gagal menyimpan data magang.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function openDeleteDialog(path: string, label: string, forceAllowed = false) {
+    setDeleteDialog({
+      path,
+      label,
+      forceAllowed,
+      stage: "confirm",
+      message: `Hapus ${label}? Tindakan ini tidak bisa dibatalkan.`,
+    });
+  }
+
+  async function confirmDelete(force = false) {
+    if (!deleteDialog) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const target = force ? `${deleteDialog.path}?force=1` : deleteDialog.path;
+      await api(target, { method: "DELETE" });
+      setDeleteDialog(null);
+      await loadData();
+    } catch (err: any) {
+      const message = err.message || `Gagal menghapus ${deleteDialog.label}.`;
+      if (!force && deleteDialog.forceAllowed && message.includes("User masih dipakai")) {
+        setDeleteDialog({
+          ...deleteDialog,
+          stage: "force",
+          message: `${message} Force delete akan menghapus sesi, data magang, presensi, logbook siswa, dan relasi pembimbing yang terkait user ini.`,
+        });
+      } else {
+        setDeleteDialog(null);
+        setError(message);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function reviewLogbook(logbookId: number, status: EntryStatus, catatanRevisi?: string | null) {
+    setSubmitting(true);
+    setError("");
+    try {
+      const base = isAdmin ? "/api/admin/logbook" : "/api/pembimbing/logbook";
+      await api(`${base}/${logbookId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, catatanRevisi: catatanRevisi ?? null }),
+      });
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || "Gagal memperbarui status logbook.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function openUserEditor(item?: AdminUser) {
+    if (item) {
+      setEditingUserId(item.id);
+      setUserForm({
+        nama: item.nama,
+        email: item.email,
+        peran: item.peran,
+        sekolah: item.sekolah ?? "",
+        perusahaan: item.perusahaan ?? "",
+        password: "",
+      });
+    } else {
+      setEditingUserId(null);
+      setUserForm(emptyUserForm);
+    }
+    setUserEditorOpen(true);
+  }
+
+  function openOfficeEditor(item?: OfficeRecord) {
+    if (item) {
+      setEditingOfficeId(item.id);
+      setOfficeForm({
+        nama: item.nama,
+        alamat: item.alamat ?? "",
+        latitude: String(item.latitude),
+        longitude: String(item.longitude),
+        radiusMeter: String(item.radiusMeter),
+      });
+    } else {
+      setEditingOfficeId(null);
+      setOfficeForm(emptyOfficeForm);
+    }
+    setOfficeEditorOpen(true);
+  }
+
+  function openInternshipEditor(item?: AdminInternship) {
+    if (item) {
+      setEditingInternshipId(item.id);
+      setInternshipForm({
+        siswaId: String(item.siswaId),
+        pembimbingId: String(item.pembimbingId),
+        officeId: item.officeId ? String(item.officeId) : "",
+        perusahaan: item.perusahaan,
+        posisi: item.posisi ?? "",
+        tanggalMulai: item.tanggalMulai,
+        tanggalSelesai: item.tanggalSelesai,
+        targetJam: String(item.targetJam),
+      });
+    } else {
+      setEditingInternshipId(null);
+      setInternshipForm(emptyInternshipForm);
+    }
+    setInternshipEditorOpen(true);
+  }
+
+  const siswaOptions = users.filter((item) => item.peran === "siswa");
+  const pembimbingOptions = users.filter((item) => item.peran === "pembimbing" || item.peran === "admin");
+
+  return (
+    <section className="tab-content active backoffice">
+      <div className="backoffice-head">
+        <div>
+          <p className="section-title" style={{ marginBottom: 6 }}>
+            {isAdmin ? "Admin Dashboard" : "Panel Pembimbing"}
+          </p>
+          <h2 className="backoffice-title">
+            {isAdmin ? "Management data internship" : "Review aktivitas siswa bimbingan"}
+          </h2>
+        </div>
+        <button className="btn btn-outline" onClick={() => void loadData()} disabled={loading || submitting}>
+          Muat Ulang
+        </button>
+      </div>
+
+      <nav className="tabs admin-tabs" role="tablist">
+        {(isAdmin ? ADMIN_TABS : MENTOR_TABS).map((item) => (
+          <button
+            key={item.id}
+            className={`tab-btn ${tab === item.id ? "active" : ""}`}
+            onClick={() => {
+              setTab(item.id);
+              setSearch("");
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="backoffice-body">
+        {error && <div className="panel-error">{error}</div>}
+        {loading && <div className="panel-loading">Memuat dashboard...</div>}
+
+        {!loading && isAdmin && tab === "overview" && overview && (
+          <>
+            <div className="admin-metrics">
+              {metric("Total user", overview.summary.totalUsers)}
+              {metric("Siswa aktif", overview.summary.totalSiswa)}
+              {metric("Pembimbing", overview.summary.totalPembimbing)}
+              {metric("Office", overview.summary.totalOffices)}
+              {metric("Presensi", overview.summary.totalAttendance)}
+              {metric("Logbook pending", overview.summary.pendingLogbooks, "warn")}
+            </div>
+            <div className="admin-overview-grid">
+              <div className="data-panel">
+                <div className="panel-header">
+                  <h3>User terbaru</h3>
+                </div>
+                <div className="mini-list">
+                  {overview.users.slice(0, 5).map((item) => (
+                    <div key={item.id} className="mini-row">
+                      <div>
+                        <strong>{item.nama}</strong>
+                        <span>{item.email}</span>
+                      </div>
+                      <span className={`status-pill ${item.peran}`}>{item.peran}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="data-panel">
+                <div className="panel-header">
+                  <h3>Logbook perlu review</h3>
+                </div>
+                <div className="mini-list">
+                  {overview.logbooks.filter((item) => item.status === "pending").slice(0, 5).map((item) => (
+                    <div key={item.id} className="mini-row">
+                      <div>
+                        <strong>{item.siswaNama}</strong>
+                        <span>{item.kegiatan.slice(0, 64)}</span>
+                      </div>
+                      <button className="btn btn-outline btn-compact" onClick={() => setTab("logbook")}>Buka</button>
+                    </div>
+                  ))}
+                  {overview.summary.pendingLogbooks === 0 && <div className="empty-inline">Tidak ada logbook pending.</div>}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {!loading && isAdmin && tab === "users" && (
+          <div className="data-panel">
+            <div className="panel-header">
+              <h3>Users</h3>
+              <div className="panel-actions">
+                <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, email, role..." />
+                <button className="btn btn-accent" onClick={() => openUserEditor()}>+ User</button>
+              </div>
+            </div>
+            {userEditorOpen && (
+              <div className="editor-card">
+                <div className="editor-grid">
+                  <label><span>Nama</span><input value={userForm.nama} onChange={(e) => setUserForm({ ...userForm, nama: e.target.value })} /></label>
+                  <label><span>Email</span><input value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} /></label>
+                  <label>
+                    <span>Role</span>
+                    <select value={userForm.peran} onChange={(e) => setUserForm({ ...userForm, peran: e.target.value })}>
+                      <option value="siswa">siswa</option>
+                      <option value="pembimbing">pembimbing</option>
+                      <option value="admin">admin</option>
+                    </select>
+                  </label>
+                  <label><span>Sekolah</span><input value={userForm.sekolah} onChange={(e) => setUserForm({ ...userForm, sekolah: e.target.value })} /></label>
+                  <label><span>Perusahaan</span><input value={userForm.perusahaan} onChange={(e) => setUserForm({ ...userForm, perusahaan: e.target.value })} /></label>
+                  <label><span>{editingUserId ? "Password baru" : "Password"}</span><input type="password" value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} /></label>
+                </div>
+                <div className="editor-actions">
+                  <button className="btn btn-outline" onClick={resetUserEditor}>Batal</button>
+                  <button className="btn btn-accent" onClick={() => void saveUser()} disabled={submitting}>Simpan</button>
+                </div>
+              </div>
+            )}
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Nama</th>
+                    <th>Role</th>
+                    <th>Institusi</th>
+                    <th>Dibuat</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsers.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.nama}</strong><span>{item.email}</span></td>
+                      <td><span className={`status-pill ${item.peran}`}>{item.peran}</span></td>
+                      <td>{item.sekolah || item.perusahaan || "-"}</td>
+                      <td>{formatDateTime(item.createdAt)}</td>
+                      <td className="row-actions">
+                        <button className="btn-link" onClick={() => openUserEditor(item)}>Edit</button>
+                        <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/users/${item.id}`, `user ${item.nama}`, true)}>Hapus</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {!loading && isAdmin && tab === "offices" && (
+          <div className="data-panel">
+            <div className="panel-header">
+              <h3>Offices</h3>
+              <div className="panel-actions">
+                <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari office atau alamat..." />
+                <button className="btn btn-accent" onClick={() => openOfficeEditor()}>+ Office</button>
+              </div>
+            </div>
+            {officeEditorOpen && (
+              <div className="editor-card">
+                <div className="editor-grid">
+                  <label><span>Nama</span><input value={officeForm.nama} onChange={(e) => setOfficeForm({ ...officeForm, nama: e.target.value })} /></label>
+                  <label><span>Alamat</span><input value={officeForm.alamat} onChange={(e) => setOfficeForm({ ...officeForm, alamat: e.target.value })} /></label>
+                  <label><span>Latitude</span><input value={officeForm.latitude} onChange={(e) => setOfficeForm({ ...officeForm, latitude: e.target.value })} /></label>
+                  <label><span>Longitude</span><input value={officeForm.longitude} onChange={(e) => setOfficeForm({ ...officeForm, longitude: e.target.value })} /></label>
+                  <label><span>Radius (m)</span><input value={officeForm.radiusMeter} onChange={(e) => setOfficeForm({ ...officeForm, radiusMeter: e.target.value })} /></label>
+                </div>
+                <div className="editor-actions">
+                  <button className="btn btn-outline" onClick={resetOfficeEditor}>Batal</button>
+                  <button className="btn btn-accent" onClick={() => void saveOffice()} disabled={submitting}>Simpan</button>
+                </div>
+              </div>
+            )}
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Office</th>
+                    <th>Koordinat</th>
+                    <th>Radius</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredOffices.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.nama}</strong><span>{item.alamat || "-"}</span></td>
+                      <td>{item.latitude}, {item.longitude}</td>
+                      <td>{item.radiusMeter} m</td>
+                      <td className="row-actions">
+                        <button className="btn-link" onClick={() => openOfficeEditor(item)}>Edit</button>
+                        <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/offices/${item.id}`, `office ${item.nama}`)}>Hapus</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {!loading && isAdmin && tab === "internships" && (
+          <div className="data-panel">
+            <div className="panel-header">
+              <h3>Program Magang</h3>
+              <div className="panel-actions">
+                <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari siswa, pembimbing, perusahaan..." />
+                <button className="btn btn-accent" onClick={() => openInternshipEditor()}>+ Program</button>
+              </div>
+            </div>
+            {internshipEditorOpen && (
+              <div className="editor-card">
+                <div className="editor-grid">
+                  <label>
+                    <span>Siswa</span>
+                    <select value={internshipForm.siswaId} onChange={(e) => setInternshipForm({ ...internshipForm, siswaId: e.target.value })}>
+                      <option value="">Pilih siswa</option>
+                      {siswaOptions.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Pembimbing</span>
+                    <select value={internshipForm.pembimbingId} onChange={(e) => setInternshipForm({ ...internshipForm, pembimbingId: e.target.value })}>
+                      <option value="">Pilih pembimbing</option>
+                      {pembimbingOptions.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Office</span>
+                    <select value={internshipForm.officeId} onChange={(e) => setInternshipForm({ ...internshipForm, officeId: e.target.value })}>
+                      <option value="">Tanpa office</option>
+                      {offices.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}
+                    </select>
+                  </label>
+                  <label><span>Perusahaan</span><input value={internshipForm.perusahaan} onChange={(e) => setInternshipForm({ ...internshipForm, perusahaan: e.target.value })} /></label>
+                  <label><span>Posisi</span><input value={internshipForm.posisi} onChange={(e) => setInternshipForm({ ...internshipForm, posisi: e.target.value })} /></label>
+                  <label><span>Target Jam</span><input value={internshipForm.targetJam} onChange={(e) => setInternshipForm({ ...internshipForm, targetJam: e.target.value })} /></label>
+                  <label><span>Tanggal Mulai</span><input type="date" value={internshipForm.tanggalMulai} onChange={(e) => setInternshipForm({ ...internshipForm, tanggalMulai: e.target.value })} /></label>
+                  <label><span>Tanggal Selesai</span><input type="date" value={internshipForm.tanggalSelesai} onChange={(e) => setInternshipForm({ ...internshipForm, tanggalSelesai: e.target.value })} /></label>
+                </div>
+                <div className="editor-actions">
+                  <button className="btn btn-outline" onClick={resetInternshipEditor}>Batal</button>
+                  <button className="btn btn-accent" onClick={() => void saveInternship()} disabled={submitting}>Simpan</button>
+                </div>
+              </div>
+            )}
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Siswa</th>
+                    <th>Pembimbing</th>
+                    <th>Periode</th>
+                    <th>Target</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredInternships.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.siswaNama}</strong><span>{item.perusahaan} {item.posisi ? `• ${item.posisi}` : ""}</span></td>
+                      <td>{item.pembimbingNama}<span>{item.officeNama || "Tanpa office"}</span></td>
+                      <td>{formatDate(item.tanggalMulai)} - {formatDate(item.tanggalSelesai)}</td>
+                      <td>{item.targetJam} jam</td>
+                      <td className="row-actions">
+                        <button className="btn-link" onClick={() => openInternshipEditor(item)}>Edit</button>
+                        <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/internships/${item.id}`, `program magang ${item.siswaNama}`)}>Hapus</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {!loading && tab === "attendance" && (
+          <div className="data-panel">
+            <div className="panel-header">
+              <h3>{isAdmin ? "Presensi Semua Siswa" : "Presensi Siswa Bimbingan"}</h3>
+              <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, email, tipe..." />
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Siswa</th>
+                    <th>Waktu</th>
+                    <th>Status</th>
+                    <th>Jarak</th>
+                    {isAdmin && <th />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAttendance.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
+                      <td>{item.tipe} • {formatDateTime(item.waktu)}</td>
+                      <td><span className={`status-pill ${item.statusValid ? "approved" : "rejected"}`}>{item.statusValid ? "Valid" : "Tidak valid"}</span></td>
+                      <td>{item.jarakMeter} m</td>
+                      {isAdmin && (
+                        <td className="row-actions">
+                          <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`)}>Hapus</button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {!loading && tab === "logbook" && (
+          <div className="data-panel">
+            <div className="panel-header">
+              <h3>{isAdmin ? "Logbook Siswa" : "Logbook Siswa Bimbingan"}</h3>
+              <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari siswa, status, kegiatan..." />
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Siswa</th>
+                    <th>Tanggal</th>
+                    <th>Kegiatan</th>
+                    <th>Status</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredLogbooks.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
+                      <td>{formatDate(item.tanggal)}<span>{item.jamMulai || "-"}{item.jamSelesai ? ` - ${item.jamSelesai}` : ""}</span></td>
+                      <td>{item.kegiatan}<span>{item.catatanRevisi || item.output || "-"}</span></td>
+                      <td><span className={`status-pill ${item.status}`}>{statusLabel(item.status)}</span></td>
+                      <td className="row-actions">
+                        <button className="btn-link" onClick={() => void reviewLogbook(item.id, "approved", item.catatanRevisi)}>Approve</button>
+                        <button
+                          className="btn-link"
+                          onClick={() => {
+                            const note = window.prompt("Catatan revisi / alasan penolakan", item.catatanRevisi || "");
+                            void reviewLogbook(item.id, "rejected", note);
+                          }}
+                        >
+                          Reject
+                        </button>
+                        {isAdmin && <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/logbook/${item.id}`, `logbook ${item.siswaNama}`)}>Hapus</button>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+      {deleteDialog && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card">
+            <p className="section-title" style={{ marginBottom: 8 }}>
+              {deleteDialog.stage === "force" ? "Force Delete" : "Konfirmasi Hapus"}
+            </p>
+            <h3 className="modal-title">{deleteDialog.label}</h3>
+            <p className="modal-copy">{deleteDialog.message}</p>
+            <div className="modal-actions">
+              <button className="btn btn-outline" onClick={() => setDeleteDialog(null)} disabled={submitting}>Batal</button>
+              {deleteDialog.stage === "force" ? (
+                <button className="btn btn-danger" onClick={() => void confirmDelete(true)} disabled={submitting}>Force Delete</button>
+              ) : (
+                <button className="btn btn-accent" onClick={() => void confirmDelete(false)} disabled={submitting}>Hapus</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

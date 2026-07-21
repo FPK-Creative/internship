@@ -9,7 +9,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "logbook-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "ed6a01ff-c294-44d4-abe9-28e029b2e9c1"
 
 [vars]
 FRONTEND_URL = "https://internship.fpkcreative.space"

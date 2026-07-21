@@ -16,3 +16,10 @@ export const requireRole = (role: string) =>
     if (user.peran !== role) return c.json({ error: "Forbidden" }, 403);
     await next();
   });
+
+export const requireAnyRole = (...roles: string[]) =>
+  createMiddleware<Env>(async (c, next) => {
+    const user = c.get("user");
+    if (!roles.includes(user.peran)) return c.json({ error: "Forbidden" }, 403);
+    await next();
+  });

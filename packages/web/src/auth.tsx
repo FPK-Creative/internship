@@ -16,13 +16,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (sessionStorage.getItem("auth-checked")) {
-      setLoading(false);
-      return;
-    }
     api<AuthResponse>("/api/auth/me")
-      .then((d) => { setUser(d.user); sessionStorage.setItem("auth-checked", "1"); })
-      .catch(() => { /* not logged in */ })
+      .then((d) => { setUser(d.user); })
+      .catch(() => { setUser(null); })
       .finally(() => setLoading(false));
   }, []);
 
@@ -30,13 +26,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const data = await api<AuthResponse>("/api/auth/login", {
       method: "POST", body: JSON.stringify({ email, password }),
     });
-    sessionStorage.setItem("auth-checked", "1");
     setUser(data.user);
   }, []);
 
   const logout = useCallback(async () => {
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    sessionStorage.removeItem("auth-checked");
     setUser(null);
   }, []);
 

@@ -54,7 +54,7 @@ function Content() {
 
   // Pembimbing
   return (
-    <div className="app active">
+    <div className="app app-wide active">
       <div className="header">
         <div className="header-id">
           <div className="avatar" aria-hidden="true">{user.nama.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase()}</div>
@@ -66,9 +66,11 @@ function Content() {
         </div>
         <button className="logout-btn" onClick={logout}>Keluar</button>
       </div>
-      <Supervisor />
+      <Supervisor user={user} />
       <footer className="note" style={{ borderTop: "1px solid var(--line)", padding: "14px 24px 22px", fontSize: 11, color: "var(--ink-faint)" }}>
-        Tekan catatan untuk memberikan paraf persetujuan.
+        {user.peran === "admin"
+          ? "Kelola data master, review aktivitas siswa, dan jaga integritas data relasional."
+          : "Review logbook dan presensi siswa bimbingan dari dashboard ini."}
       </footer>
     </div>
   );

@@ -5,6 +5,8 @@ import type { Env } from "./types";
 import { authRoutes } from "./routes/auth";
 import { logbookRoutes } from "./routes/logbook";
 import { dashboardRoutes } from "./routes/dashboard";
+import { adminRoutes } from "./routes/admin";
+import { supervisorRoutes } from "./routes/supervisor";
 
 const app = new Hono<Env>();
 
@@ -17,6 +19,8 @@ app.use("*", cors({
 app.route("/api/auth", authRoutes);
 app.route("/api/logbook", logbookRoutes);
 app.route("/api/dashboard", dashboardRoutes);
+app.route("/api/admin", adminRoutes);
+app.route("/api/pembimbing", supervisorRoutes);
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 
