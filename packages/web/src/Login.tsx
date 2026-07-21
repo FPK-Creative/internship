@@ -37,7 +37,7 @@ export function Login() {
             {loading ? "Memuat..." : "Masuk"}
           </button>
         </form>
-        <p className="login-hint">Gunakan akun sample dari README</p>
+        <p className="login-hint">Bingung? Tanya Admin ya!</p>
       </div>
     </div>
   );
