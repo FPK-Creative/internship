@@ -10,11 +10,15 @@ import type {
   MentorStudentSummary,
   OfficeRecord,
   SafeUser,
+  TaskPriority,
+  TaskRecord,
+  TaskStatus,
+  TaskStatusHistoryRecord,
 } from "@logbook/shared";
 import { useToast } from "./toast";
 
-type BackofficeTab = "overview" | "users" | "internships" | "offices" | "attendance" | "logbook";
-type MentorTab = "students" | "logbook" | "attendance";
+type BackofficeTab = "overview" | "users" | "internships" | "offices" | "attendance" | "logbook" | "tasks";
+type MentorTab = "students" | "logbook" | "attendance" | "tasks";
 type DeleteDialogState = {
   path: string;
   label: string;
@@ -30,13 +34,25 @@ const ADMIN_TABS: Array<{ id: BackofficeTab; label: string }> = [
   { id: "offices", label: "Office" },
   { id: "attendance", label: "Presensi" },
   { id: "logbook", label: "Logbook" },
+  { id: "tasks", label: "Tugas" },
 ];
 
 const MENTOR_TABS: Array<{ id: MentorTab; label: string }> = [
   { id: "students", label: "Siswa" },
   { id: "logbook", label: "Logbook" },
   { id: "attendance", label: "Presensi" },
+  { id: "tasks", label: "Tugas" },
 ];
+
+const TASK_STATUSES: Array<{ id: TaskStatus; label: string }> = [
+  { id: "backlog", label: "Backlog" },
+  { id: "progress", label: "Progress" },
+  { id: "review", label: "Review" },
+  { id: "done", label: "Done" },
+  { id: "blocked", label: "Blocked" },
+];
+
+const TASK_PRIORITIES: TaskPriority[] = ["rendah", "sedang", "tinggi"];
 
 const emptyUserForm = {
   nama: "",
@@ -64,6 +80,15 @@ const emptyInternshipForm = {
   tanggalMulai: "",
   tanggalSelesai: "",
   targetJam: "520",
+};
+
+const emptyTaskForm = {
+  siswaId: "",
+  title: "",
+  description: "",
+  priority: "sedang" as TaskPriority,
+  status: "backlog" as TaskStatus,
+  dueDate: "",
 };
 
 function formatDate(date: string) {
@@ -113,6 +138,9 @@ export function Supervisor({ user }: { user: SafeUser }) {
   const [mentorLogbooks, setMentorLogbooks] = useState<AdminLogbookRecord[]>([]);
   const [mentorAttendance, setMentorAttendance] = useState<AdminAttendanceRecord[]>([]);
   const [mentorStudents, setMentorStudents] = useState<MentorStudentSummary[]>([]);
+  const [taskItems, setTaskItems] = useState<TaskRecord[]>([]);
+  const [taskHistory, setTaskHistory] = useState<TaskStatusHistoryRecord[]>([]);
+  const [historyTaskTitle, setHistoryTaskTitle] = useState("");
 
   const [userEditorOpen, setUserEditorOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
@@ -125,6 +153,10 @@ export function Supervisor({ user }: { user: SafeUser }) {
   const [internshipEditorOpen, setInternshipEditorOpen] = useState(false);
   const [editingInternshipId, setEditingInternshipId] = useState<number | null>(null);
   const [internshipForm, setInternshipForm] = useState(emptyInternshipForm);
+
+  const [taskEditorOpen, setTaskEditorOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+  const [taskForm, setTaskForm] = useState(emptyTaskForm);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState>(null);
 
   async function loadData() {
@@ -132,17 +164,23 @@ export function Supervisor({ user }: { user: SafeUser }) {
     setError("");
     try {
       if (isAdmin) {
-        const data = await api<AdminOverview>("/api/admin/overview");
+        const [data, taskRes] = await Promise.all([
+          api<AdminOverview>("/api/admin/overview"),
+          api<{ tasks: TaskRecord[] }>("/api/admin/tasks"),
+        ]);
         setOverview(data);
+        setTaskItems(taskRes.tasks);
       } else {
-        const [logbookRes, attendanceRes, studentRes] = await Promise.all([
+        const [logbookRes, attendanceRes, studentRes, taskRes] = await Promise.all([
           api<{ logbooks: AdminLogbookRecord[] }>("/api/pembimbing/logbook"),
           api<{ attendance: AdminAttendanceRecord[] }>("/api/pembimbing/attendance"),
           api<{ students: MentorStudentSummary[] }>("/api/pembimbing/students"),
+          api<{ tasks: TaskRecord[] }>("/api/pembimbing/tasks"),
         ]);
         setMentorLogbooks(logbookRes.logbooks);
         setMentorAttendance(attendanceRes.attendance);
         setMentorStudents(studentRes.students);
+        setTaskItems(taskRes.tasks);
       }
     } catch (err: any) {
       const message = err.message || "Gagal memuat data dashboard.";
@@ -157,6 +195,8 @@ export function Supervisor({ user }: { user: SafeUser }) {
     setTab(isAdmin ? "overview" : "students");
     setSearch("");
     setSelectedStudentId(null);
+    setTaskHistory([]);
+    setHistoryTaskTitle("");
     void loadData();
   }, [isAdmin]);
 
@@ -220,6 +260,16 @@ export function Supervisor({ user }: { user: SafeUser }) {
     );
   }, [allLogbooks, search, selectedStudentId]);
 
+  const scopedTasks = useMemo(() => {
+    const base = selectedStudentId ? taskItems.filter((item) => item.siswaId === selectedStudentId) : taskItems;
+    const term = search.toLowerCase();
+    return base.filter((item) =>
+      [item.siswaNama, item.siswaEmail, item.title, item.description ?? "", item.priority, item.status].some((value) =>
+        value.toLowerCase().includes(term),
+      ),
+    );
+  }, [search, selectedStudentId, taskItems]);
+
   function resetUserEditor() {
     setEditingUserId(null);
     setUserForm(emptyUserForm);
@@ -236,6 +286,12 @@ export function Supervisor({ user }: { user: SafeUser }) {
     setEditingInternshipId(null);
     setInternshipForm(emptyInternshipForm);
     setInternshipEditorOpen(false);
+  }
+
+  function resetTaskEditor() {
+    setEditingTaskId(null);
+    setTaskForm(emptyTaskForm);
+    setTaskEditorOpen(false);
   }
 
   async function saveUser() {
@@ -325,6 +381,35 @@ export function Supervisor({ user }: { user: SafeUser }) {
     }
   }
 
+  async function saveTask() {
+    setSubmitting(true);
+    setError("");
+    try {
+      const base = isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks";
+      const body = {
+        ...taskForm,
+        siswaId: Number(taskForm.siswaId),
+        description: taskForm.description || null,
+        dueDate: taskForm.dueDate || null,
+      };
+      if (editingTaskId) {
+        await api(`${base}/${editingTaskId}`, { method: "PATCH", body: JSON.stringify(body) });
+        pushToast("success", "Tugas berhasil diperbarui.");
+      } else {
+        await api(base, { method: "POST", body: JSON.stringify(body) });
+        pushToast("success", "Tugas berhasil dibuat.");
+      }
+      resetTaskEditor();
+      await loadData();
+    } catch (err: any) {
+      const message = err.message || "Gagal menyimpan tugas.";
+      setError(message);
+      pushToast("error", message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function openDeleteDialog(path: string, label: string, forceAllowed = false) {
     setDeleteDialog({
       path,
@@ -351,7 +436,7 @@ export function Supervisor({ user }: { user: SafeUser }) {
         setDeleteDialog({
           ...deleteDialog,
           stage: "force",
-          message: `${message} Force delete akan menghapus sesi, data magang, presensi, logbook siswa, dan relasi pembimbing yang terkait user ini.`,
+          message: `${message} Force delete akan menghapus sesi, data magang, presensi, logbook, tugas, dan relasi pembimbing yang terkait user ini.`,
         });
       } else {
         setDeleteDialog(null);
@@ -376,6 +461,40 @@ export function Supervisor({ user }: { user: SafeUser }) {
       await loadData();
     } catch (err: any) {
       const message = err.message || "Gagal memperbarui status logbook.";
+      setError(message);
+      pushToast("error", message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function updateTaskStatus(taskId: number, status: TaskStatus) {
+    setSubmitting(true);
+    setError("");
+    try {
+      const base = isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks";
+      await api(`${base}/${taskId}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+      pushToast("success", "Status tugas diperbarui.");
+      await loadData();
+    } catch (err: any) {
+      const message = err.message || "Gagal memperbarui status tugas.";
+      setError(message);
+      pushToast("error", message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function openTaskHistory(task: TaskRecord) {
+    setSubmitting(true);
+    setError("");
+    try {
+      const base = isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks";
+      const res = await api<{ history: TaskStatusHistoryRecord[] }>(`${base}/${task.id}/history`);
+      setTaskHistory(res.history);
+      setHistoryTaskTitle(task.title);
+    } catch (err: any) {
+      const message = err.message || "Gagal memuat riwayat tugas.";
       setError(message);
       pushToast("error", message);
     } finally {
@@ -438,9 +557,33 @@ export function Supervisor({ user }: { user: SafeUser }) {
     setInternshipEditorOpen(true);
   }
 
+  function openTaskEditor(item?: TaskRecord) {
+    if (item) {
+      setEditingTaskId(item.id);
+      setTaskForm({
+        siswaId: String(item.siswaId),
+        title: item.title,
+        description: item.description ?? "",
+        priority: item.priority,
+        status: item.status,
+        dueDate: item.dueDate ?? "",
+      });
+    } else {
+      setEditingTaskId(null);
+      setTaskForm({
+        ...emptyTaskForm,
+        siswaId: selectedStudentId ? String(selectedStudentId) : "",
+      });
+    }
+    setTaskEditorOpen(true);
+  }
+
   const siswaOptions = users.filter((item) => item.peran === "siswa");
   const pembimbingOptions = users.filter((item) => item.peran === "pembimbing" || item.peran === "admin");
   const selectedStudent = mentorStudents.find((item) => item.siswaId === selectedStudentId) ?? null;
+  const taskStudentOptions = isAdmin
+    ? siswaOptions.map((item) => ({ id: item.id, nama: item.nama }))
+    : mentorStudents.map((item) => ({ id: item.siswaId, nama: item.nama }));
 
   return (
     <section className="tab-content active backoffice">
@@ -817,7 +960,107 @@ export function Supervisor({ user }: { user: SafeUser }) {
             </div>
           </div>
         )}
+
+        {!loading && tab === "tasks" && (
+          <div className="data-panel">
+            <div className="panel-header">
+              <div>
+                <h3>{isAdmin ? "Tugas Semua Siswa" : "Tugas Siswa Bimbingan"}</h3>
+                {!isAdmin && selectedStudent && <span className="panel-subtitle">Filter siswa: {selectedStudent.nama}</span>}
+              </div>
+              <div className="panel-actions">
+                <input className="panel-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari siswa, status, tugas..." />
+                <button className="btn btn-accent" onClick={() => openTaskEditor()}>+ Tugas</button>
+              </div>
+            </div>
+
+            {taskEditorOpen && (
+              <div className="editor-card">
+                <div className="editor-grid">
+                  <label><span>Siswa</span><select value={taskForm.siswaId} onChange={(e) => setTaskForm({ ...taskForm, siswaId: e.target.value })}><option value="">Pilih siswa</option>{taskStudentOptions.map((item) => <option key={item.id} value={item.id}>{item.nama}</option>)}</select></label>
+                  <label><span>Judul</span><input value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} /></label>
+                  <label><span>Deadline</span><input type="date" value={taskForm.dueDate} onChange={(e) => setTaskForm({ ...taskForm, dueDate: e.target.value })} /></label>
+                  <label><span>Prioritas</span><select value={taskForm.priority} onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value as TaskPriority })}>{TASK_PRIORITIES.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+                  <label><span>Status</span><select value={taskForm.status} onChange={(e) => setTaskForm({ ...taskForm, status: e.target.value as TaskStatus })}>{TASK_STATUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+                  <label className="editor-span-2"><span>Deskripsi</span><input value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} /></label>
+                </div>
+                <div className="editor-actions">
+                  <button className="btn btn-outline" onClick={resetTaskEditor}>Batal</button>
+                  <button className="btn btn-accent" onClick={() => void saveTask()} disabled={submitting}>Simpan</button>
+                </div>
+              </div>
+            )}
+
+            <div className="desktop-only table-wrap">
+              <table className="data-table">
+                <thead><tr><th>Siswa</th><th>Tugas</th><th>Deadline</th><th>Status</th><th /></tr></thead>
+                <tbody>
+                  {scopedTasks.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
+                      <td><strong>{item.title}</strong><span>{item.description || "-"}</span><span>Dibuat oleh {item.creatorNama}</span></td>
+                      <td>{item.dueDate ? formatDate(item.dueDate) : "Tanpa deadline"}<span><span className={`status-pill ${item.priority}`}>{item.priority}</span></span></td>
+                      <td>
+                        <select className="table-select" value={item.status} onChange={(e) => void updateTaskStatus(item.id, e.target.value as TaskStatus)} disabled={submitting}>
+                          {TASK_STATUSES.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
+                        </select>
+                      </td>
+                      <td className="row-actions">
+                        <button className="btn-link" onClick={() => openTaskEditor(item)}>Edit</button>
+                        <button className="btn-link" onClick={() => void openTaskHistory(item)}>Riwayat</button>
+                        <button className="btn-link danger" onClick={() => openDeleteDialog(`${isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks"}/${item.id}`, `tugas ${item.title}`)}>Hapus</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {scopedTasks.length === 0 && <div className="empty-inline">Belum ada tugas yang cocok.</div>}
+            </div>
+
+            <div className="mobile-only card-list">
+              {scopedTasks.map((item) => (
+                <div key={item.id} className="record-card">
+                  <div className="record-card__top"><div><strong>{item.title}</strong><span>{item.siswaNama}</span></div><span className={`status-pill ${item.priority}`}>{item.priority}</span></div>
+                  <div className="record-card__meta">
+                    <span>{item.description || "-"}</span>
+                    <span>{item.dueDate ? formatDate(item.dueDate) : "Tanpa deadline"} • {item.creatorNama}</span>
+                  </div>
+                  <select className="table-select" value={item.status} onChange={(e) => void updateTaskStatus(item.id, e.target.value as TaskStatus)} disabled={submitting}>
+                    {TASK_STATUSES.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
+                  </select>
+                  <div className="record-card__actions">
+                    <button className="btn-link" onClick={() => openTaskEditor(item)}>Edit</button>
+                    <button className="btn-link" onClick={() => void openTaskHistory(item)}>Riwayat</button>
+                    <button className="btn-link danger" onClick={() => openDeleteDialog(`${isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks"}/${item.id}`, `tugas ${item.title}`)}>Hapus</button>
+                  </div>
+                </div>
+              ))}
+              {scopedTasks.length === 0 && <div className="empty-inline">Belum ada tugas yang cocok.</div>}
+            </div>
+          </div>
+        )}
       </div>
+
+      {historyTaskTitle && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card">
+            <p className="section-title" style={{ marginBottom: 8 }}>Riwayat Status</p>
+            <h3 className="modal-title">{historyTaskTitle}</h3>
+            <div className="history-list">
+              {taskHistory.map((item) => (
+                <div key={item.id} className="history-row">
+                  <strong>{TASK_STATUSES.find((status) => status.id === item.toStatus)?.label ?? item.toStatus}</strong>
+                  <span>{item.fromStatus ? `Dari ${item.fromStatus}` : "Status awal"} • {item.actorNama} • {formatDateTime(item.createdAt)}</span>
+                </div>
+              ))}
+              {taskHistory.length === 0 && <div className="empty-inline">Belum ada riwayat.</div>}
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-accent" onClick={() => { setHistoryTaskTitle(""); setTaskHistory([]); }}>Tutup</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {deleteDialog && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">

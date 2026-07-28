@@ -260,6 +260,9 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 .status-pill.pending{background:var(--warn-soft);color:var(--warn);}
 .status-pill.rejected{background:var(--danger-soft);color:var(--danger);}
 .status-pill.approved{background:var(--accent-soft);color:var(--accent-deep);}
+.status-pill.rendah{background:var(--accent-soft);color:var(--accent-deep);}
+.status-pill.sedang{background:var(--warn-soft);color:var(--warn);}
+.status-pill.tinggi{background:var(--danger-soft);color:var(--danger);}
 .status-pill.siswa{background:#eef5ff;color:#2459a9;}
 .status-pill.pembimbing{background:#f6efe5;color:#8e5a21;}
 .status-pill.admin{background:#ece7fb;color:#5f3ea8;}
@@ -273,8 +276,13 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 .editor-grid input,.editor-grid select{
   width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;padding:10px 12px;font-size:13px;
 }
+.editor-span-2{grid-column:span 2;}
 .profile-grid{grid-template-columns:1fr 1fr;}
 .editor-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;}
+.table-select{
+  width:100%;min-width:128px;border:1px solid var(--line);border-radius:10px;background:#fff;
+  padding:9px 10px;font-size:13px;color:var(--ink);
+}
 .table-wrap{overflow:auto;}
 .data-table{width:100%;border-collapse:collapse;min-width:760px;}
 .data-table th{
@@ -318,6 +326,37 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 .student-card__top span{display:block;font-size:12px;color:var(--ink-soft);margin-top:4px;}
 .student-card__meta{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
 .student-card__meta span{font-size:12px;color:var(--ink-soft);}
+.kanban-board{
+  display:grid;grid-template-columns:repeat(5,minmax(180px,1fr));gap:12px;overflow:auto;padding-bottom:8px;
+}
+.kanban-column{
+  background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:180px;
+}
+.kanban-column__head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;
+}
+.kanban-column__head strong{font-size:12px;text-transform:uppercase;letter-spacing:.05em;}
+.kanban-column__head span{
+  display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:999px;
+  background:#fff;color:var(--ink-soft);font-size:12px;font-weight:700;
+}
+.kanban-column__cards{display:flex;flex-direction:column;gap:10px;}
+.kanban-task{
+  background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:grab;
+  box-shadow:0 1px 2px rgba(30,34,48,0.05);
+}
+.kanban-task:active{cursor:grabbing;}
+.kanban-task__top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.kanban-task h3{margin:0;font-size:13px;line-height:1.35;}
+.kanban-task p{margin:8px 0 0;color:var(--ink-soft);font-size:12px;line-height:1.45;}
+.kanban-task__meta{display:flex;flex-direction:column;gap:4px;margin-top:10px;color:var(--ink-faint);font-size:11px;}
+.kanban-status-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.btn-link.muted{color:var(--ink-faint);cursor:default;}
+.history-list{display:flex;flex-direction:column;gap:10px;margin-top:12px;}
+.history-row{border-top:1px solid var(--line);padding-top:10px;}
+.history-row:first-child{border-top:none;padding-top:0;}
+.history-row strong{display:block;font-size:13px;}
+.history-row span{display:block;color:var(--ink-soft);font-size:12px;margin-top:4px;}
 .modal-backdrop{
   position:fixed;inset:0;background:rgba(30,34,48,0.42);
   display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;
@@ -353,6 +392,8 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 @media (max-width:920px){
   .admin-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}
   .admin-overview-grid,.editor-grid,.profile-grid,.student-grid{grid-template-columns:1fr;}
+  .editor-span-2{grid-column:auto;}
+  .kanban-board{grid-template-columns:1fr;overflow:visible;}
   .panel-header,.backoffice-head{flex-direction:column;align-items:stretch;}
   .panel-search{width:100%;}
   .data-panel{padding:16px;}

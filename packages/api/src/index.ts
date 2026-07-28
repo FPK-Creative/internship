@@ -8,6 +8,7 @@ import { dashboardRoutes } from "./routes/dashboard";
 import { adminRoutes } from "./routes/admin";
 import { supervisorRoutes } from "./routes/supervisor";
 import { attendanceRoutes } from "./routes/attendance";
+import { adminTaskRoutes, studentTaskRoutes, supervisorTaskRoutes } from "./routes/tasks";
 
 const app = new Hono<Env>();
 
@@ -19,9 +20,12 @@ app.use("*", cors({
 
 app.route("/api/auth", authRoutes);
 app.route("/api/logbook", logbookRoutes);
+app.route("/api/tasks", studentTaskRoutes);
 app.route("/api/dashboard", dashboardRoutes);
 app.route("/api/attendance", attendanceRoutes);
+app.route("/api/admin/tasks", adminTaskRoutes);
 app.route("/api/admin", adminRoutes);
+app.route("/api/pembimbing/tasks", supervisorTaskRoutes);
 app.route("/api/pembimbing", supervisorRoutes);
 
 app.get("/api/health", (c) => c.json({ ok: true }));

@@ -52,6 +52,28 @@ export const logbookEntries = sqliteTable("logbook_entries", {
   updatedAt: integer("updated_at").notNull().$defaultFn(() => Date.now()).$onUpdateFn(() => Date.now()),
 });
 
+export const tasks = sqliteTable("tasks", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  siswaId: integer("siswa_id").notNull().references(() => users.id),
+  createdBy: integer("created_by").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  priority: text("priority", { enum: ["rendah", "sedang", "tinggi"] }).notNull().default("sedang"),
+  status: text("status", { enum: ["backlog", "progress", "review", "done", "blocked"] }).notNull().default("backlog"),
+  dueDate: text("due_date"),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+  updatedAt: integer("updated_at").notNull().$defaultFn(() => Date.now()).$onUpdateFn(() => Date.now()),
+});
+
+export const taskStatusHistory = sqliteTable("task_status_history", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  taskId: integer("task_id").notNull().references(() => tasks.id),
+  fromStatus: text("from_status", { enum: ["backlog", "progress", "review", "done", "blocked"] }),
+  toStatus: text("to_status", { enum: ["backlog", "progress", "review", "done", "blocked"] }).notNull(),
+  actorId: integer("actor_id").notNull().references(() => users.id),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+});
+
 export const attendance = sqliteTable("attendance", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   siswaId: integer("siswa_id").notNull().references(() => users.id),
@@ -75,6 +97,7 @@ export const sessions = sqliteTable("sessions", {
 export const usersRelations = relations(users, ({ many }) => ({
   internships: many(internships),
   logbookEntries: many(logbookEntries),
+  tasks: many(tasks),
   sessions: many(sessions),
 }));
 
@@ -91,6 +114,17 @@ export const logbookEntriesRelations = relations(logbookEntries, ({ one }) => ({
 
 export const attendanceRelations = relations(attendance, ({ one }) => ({
   siswa: one(users, { fields: [attendance.siswaId], references: [users.id] }),
+}));
+
+export const tasksRelations = relations(tasks, ({ one, many }) => ({
+  siswa: one(users, { fields: [tasks.siswaId], references: [users.id], relationName: "taskSiswa" }),
+  creator: one(users, { fields: [tasks.createdBy], references: [users.id], relationName: "taskCreator" }),
+  history: many(taskStatusHistory),
+}));
+
+export const taskStatusHistoryRelations = relations(taskStatusHistory, ({ one }) => ({
+  task: one(tasks, { fields: [taskStatusHistory.taskId], references: [tasks.id] }),
+  actor: one(users, { fields: [taskStatusHistory.actorId], references: [users.id] }),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({

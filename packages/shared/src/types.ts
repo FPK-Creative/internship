@@ -1,6 +1,8 @@
 export type Role = "siswa" | "pembimbing" | "admin";
 export type EntryStatus = "pending" | "approved" | "rejected";
 export type AttendanceType = "masuk" | "keluar";
+export type TaskStatus = "backlog" | "progress" | "review" | "done" | "blocked";
+export type TaskPriority = "rendah" | "sedang" | "tinggi";
 export const DEFAULT_OFFICE_RADIUS_M = 100;
 
 export interface SafeUser {
@@ -91,6 +93,45 @@ export interface AttendanceRecord {
   jarakMeter: number;
   statusValid: boolean;
   createdAt: number;
+}
+
+export interface TaskRecord {
+  id: number;
+  siswaId: number;
+  createdBy: number;
+  title: string;
+  description: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueDate: string | null;
+  createdAt: number;
+  updatedAt: number;
+  siswaNama: string;
+  siswaEmail: string;
+  creatorNama: string;
+}
+
+export interface TaskStatusHistoryRecord {
+  id: number;
+  taskId: number;
+  fromStatus: TaskStatus | null;
+  toStatus: TaskStatus;
+  actorId: number;
+  actorNama: string;
+  createdAt: number;
+}
+
+export interface UpsertTaskInput {
+  siswaId: number;
+  title: string;
+  description?: string | null;
+  priority?: TaskPriority;
+  status?: TaskStatus;
+  dueDate?: string | null;
+}
+
+export interface TaskStatusUpdateInput {
+  status: TaskStatus;
 }
 
 export interface AttendanceOfficeInfo {

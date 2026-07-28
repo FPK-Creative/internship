@@ -7,6 +7,8 @@ import {
   logbookEntries,
   offices,
   sessions,
+  taskStatusHistory,
+  tasks,
   users,
   type AdminAttendanceRecord,
   type AdminInternship,
@@ -253,6 +255,14 @@ async function deleteUserCascade(db: Database, userId: number) {
 
   await db.delete(attendance).where(eq(attendance.siswaId, userId));
   await db.delete(logbookEntries).where(eq(logbookEntries.siswaId, userId));
+  const ownedTasks = await db.select().from(tasks).where(eq(tasks.siswaId, userId));
+  const createdTasks = await db.select().from(tasks).where(eq(tasks.createdBy, userId));
+  for (const task of [...ownedTasks, ...createdTasks]) {
+    await db.delete(taskStatusHistory).where(eq(taskStatusHistory.taskId, task.id));
+  }
+  await db.delete(taskStatusHistory).where(eq(taskStatusHistory.actorId, userId));
+  await db.delete(tasks).where(eq(tasks.siswaId, userId));
+  await db.delete(tasks).where(eq(tasks.createdBy, userId));
   await db.delete(internships).where(eq(internships.siswaId, userId));
   await db.delete(internships).where(eq(internships.pembimbingId, userId));
   await db.delete(sessions).where(eq(sessions.userId, userId));
@@ -332,15 +342,18 @@ adminRoutes.delete("/users/:id", async (c) => {
   if (!id) return c.json({ error: "ID user tidak valid" }, 400);
   const forceDelete = c.req.query("force") === "1";
 
-  const [linkedInternship, linkedAttendance, linkedLogbook, linkedSession] = await Promise.all([
+  const [linkedInternship, linkedAttendance, linkedLogbook, linkedTask, linkedSession] = await Promise.all([
     db.select().from(internships).where(and(eq(internships.siswaId, id))).limit(1),
     db.select().from(attendance).where(eq(attendance.siswaId, id)).limit(1),
     db.select().from(logbookEntries).where(eq(logbookEntries.siswaId, id)).limit(1),
+    db.select().from(tasks).where(eq(tasks.siswaId, id)).limit(1),
     db.select().from(sessions).where(eq(sessions.userId, id)).limit(1),
   ]);
   const [linkedInternshipAsMentor] = await db.select().from(internships).where(eq(internships.pembimbingId, id)).limit(1);
+  const [linkedTaskAsCreator] = await db.select().from(tasks).where(eq(tasks.createdBy, id)).limit(1);
+  const [linkedTaskHistory] = await db.select().from(taskStatusHistory).where(eq(taskStatusHistory.actorId, id)).limit(1);
 
-  if (linkedInternship[0] || linkedInternshipAsMentor || linkedAttendance[0] || linkedLogbook[0] || linkedSession[0]) {
+  if (linkedInternship[0] || linkedInternshipAsMentor || linkedAttendance[0] || linkedLogbook[0] || linkedTask[0] || linkedTaskAsCreator || linkedTaskHistory || linkedSession[0]) {
     if (forceDelete) {
       await deleteUserCascade(db, id);
       return c.json({ ok: true, forced: true });

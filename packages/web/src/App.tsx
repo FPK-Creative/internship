@@ -4,13 +4,14 @@ import { Login } from "./Login";
 import { Dashboard } from "./Dashboard";
 import { Logbook } from "./Logbook";
 import { Attendance } from "./Attendance";
+import { Kanban } from "./Kanban";
 import { Supervisor } from "./Supervisor";
 import { ToastProvider } from "./toast";
 import { ProfileDialog } from "./ProfileDialog";
 
 function Content() {
   const { user, loading, logout } = useAuth();
-  const [tab, setTab] = useState<"ringkasan" | "catatan" | "presensi">("ringkasan");
+  const [tab, setTab] = useState<"ringkasan" | "catatan" | "presensi" | "kanban">("ringkasan");
   const [profileOpen, setProfileOpen] = useState(false);
 
   if (loading) return (
@@ -41,15 +42,16 @@ function Content() {
         </div>
 
         <nav className="tabs" role="tablist">
-          {(["ringkasan", "catatan", "presensi"] as const).map(t => (
+          {(["ringkasan", "catatan", "presensi", "kanban"] as const).map(t => (
             <button key={t} className={`tab-btn ${tab === t ? "active" : ""}`} role="tab" aria-selected={tab === t}
-              onClick={() => setTab(t)}>{t === "ringkasan" ? "Ringkasan" : t === "catatan" ? "Catatan Harian" : "Presensi"}</button>
+              onClick={() => setTab(t)}>{t === "ringkasan" ? "Ringkasan" : t === "catatan" ? "Catatan Harian" : t === "presensi" ? "Presensi" : "Kanban"}</button>
           ))}
         </nav>
 
         {tab === "ringkasan" && <Dashboard />}
         {tab === "catatan" && <Logbook />}
         {tab === "presensi" && <Attendance />}
+        {tab === "kanban" && <Kanban />}
         <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
       </div>
     );
