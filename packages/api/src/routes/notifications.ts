@@ -3,6 +3,7 @@ import type { Env } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAuth } from "../middleware";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "../notifications";
+import { deletePushSubscription, normalizePushSubscription, savePushSubscription } from "../push-service";
 
 export const notificationRoutes = new Hono<Env>();
 
@@ -17,6 +18,25 @@ notificationRoutes.use("*", requireAuth);
 notificationRoutes.get("/", async (c) => {
   const user = c.get("user");
   return c.json(await listNotifications(c.get("db"), user.id, c.req.query("page"), c.req.query("pageSize")));
+});
+
+notificationRoutes.get("/push/vapid-public-key", (c) => {
+  if (!c.env.VAPID_PUBLIC_KEY) return c.json({ error: "Web Push belum dikonfigurasi" }, 503);
+  return c.json({ publicKey: c.env.VAPID_PUBLIC_KEY });
+});
+
+notificationRoutes.post("/push/subscribe", async (c) => {
+  const input = normalizePushSubscription(await c.req.json());
+  if (!input) return c.json({ error: "Subscription tidak valid" }, 400);
+  await savePushSubscription(c.get("db"), c.get("user").id, input, c.req.header("User-Agent") ?? null);
+  return c.json({ ok: true });
+});
+
+notificationRoutes.delete("/push/subscribe", async (c) => {
+  const input = normalizePushSubscription(await c.req.json());
+  if (!input) return c.json({ error: "Subscription tidak valid" }, 400);
+  await deletePushSubscription(c.get("db"), input.endpoint, c.get("user").id);
+  return c.json({ ok: true });
 });
 
 notificationRoutes.patch("/read-all", async (c) => {

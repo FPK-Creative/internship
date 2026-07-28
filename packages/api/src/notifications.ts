@@ -3,6 +3,7 @@ import { notifications, type NotificationRecord } from "@logbook/shared";
 import type { Database, Env } from "./types";
 import type { NotificationHub } from "./notification-hub";
 import { paginateArray } from "./pagination";
+import { sendPushNotifications } from "./push-service";
 export {
   logbookReviewedNotification,
   logbookSubmittedNotification,
@@ -19,6 +20,7 @@ export async function createNotification(db: Database, env: Env["Bindings"], inp
   const record = created as NotificationRecord;
   const hub = env.NOTIFICATION_HUB?.getByName(`user:${record.userId}`) as DurableObjectStub<NotificationHub> | undefined;
   await hub?.broadcast(record);
+  await sendPushNotifications(db, env, record);
   return record;
 }
 

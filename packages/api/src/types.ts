@@ -9,6 +9,9 @@ export type Env = {
     DB: D1Database;
     FRONTEND_URL: string;
     NOTIFICATION_HUB: DurableObjectNamespace<NotificationHub>;
+    VAPID_PUBLIC_KEY?: string;
+    VAPID_PRIVATE_KEY?: string;
+    VAPID_SUBJECT?: string;
   };
   Variables: {
     user: SafeUser;

@@ -1,4 +1,4 @@
-import { index, sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { index, sqliteTable, text, integer, real, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { relations } from "drizzle-orm";
 
 export const users = sqliteTable("users", {
@@ -87,6 +87,20 @@ export const notifications = sqliteTable("notifications", {
   index("notifications_user_created_idx").on(table.userId, table.createdAt),
 ]);
 
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: integer("user_id").notNull().references(() => users.id),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  userAgent: text("user_agent"),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+  updatedAt: integer("updated_at").notNull().$defaultFn(() => Date.now()).$onUpdateFn(() => Date.now()),
+}, (table) => [
+  uniqueIndex("push_subscriptions_endpoint_idx").on(table.endpoint),
+  index("push_subscriptions_user_idx").on(table.userId),
+]);
+
 export const attendance = sqliteTable("attendance", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   siswaId: integer("siswa_id").notNull().references(() => users.id),
@@ -112,6 +126,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   logbookEntries: many(logbookEntries),
   tasks: many(tasks),
   notifications: many(notifications),
+  pushSubscriptions: many(pushSubscriptions),
   sessions: many(sessions),
 }));
 
@@ -143,6 +158,10 @@ export const taskStatusHistoryRelations = relations(taskStatusHistory, ({ one })
 
 export const notificationsRelations = relations(notifications, ({ one }) => ({
   user: one(users, { fields: [notifications.userId], references: [users.id] }),
+}));
+
+export const pushSubscriptionsRelations = relations(pushSubscriptions, ({ one }) => ({
+  user: one(users, { fields: [pushSubscriptions.userId], references: [users.id] }),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({

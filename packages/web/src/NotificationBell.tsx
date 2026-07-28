@@ -21,6 +21,7 @@ export function NotificationBell() {
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
     "Notification" in window ? Notification.permission : "unsupported",
   );
+  const [pushEnabled, setPushEnabled] = useState(false);
 
   useEffect(() => {
     api<NotificationsResponse>("/api/notifications?pageSize=10").then((data) => {
@@ -35,11 +36,27 @@ export function NotificationBell() {
       const notification = data.notification as NotificationRecord;
       setItems((current) => [data.notification, ...current.filter((item) => item.id !== data.notification.id)].slice(0, 10));
       setUnreadCount((count) => count + 1);
-      if ("Notification" in window && Notification.permission === "granted") {
+      if (!pushEnabled && "Notification" in window && Notification.permission === "granted") {
         new Notification(notification.title, { body: notification.body });
       }
     };
     return () => ws.close();
+  }, [pushEnabled]);
+
+  useEffect(() => {
+    navigator.serviceWorker?.getRegistration("/sw.js").then(async (registration) => {
+      setPushEnabled(Boolean(await registration?.pushManager.getSubscription()));
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    function onServiceWorkerMessage(event: MessageEvent) {
+      if (event.data?.type === "notification-click" && typeof event.data.href === "string") {
+        window.location.href = event.data.href;
+      }
+    }
+    navigator.serviceWorker?.addEventListener("message", onServiceWorkerMessage);
+    return () => navigator.serviceWorker?.removeEventListener("message", onServiceWorkerMessage);
   }, []);
 
   const countLabel = useMemo(() => unreadCount > 99 ? "99+" : String(unreadCount), [unreadCount]);
@@ -59,9 +76,31 @@ export function NotificationBell() {
     setUnreadCount(0);
   }
 
+  function publicKeyBytes(publicKey: string) {
+    const padding = "=".repeat((4 - publicKey.length % 4) % 4);
+    const base64 = (publicKey + padding).replace(/-/g, "+").replace(/_/g, "/");
+    return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  }
+
   async function enableBrowserNotifications() {
-    if (!("Notification" in window) || Notification.permission === "denied") return;
-    setPermission(await Notification.requestPermission());
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    const nextPermission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    setPermission(nextPermission);
+    if (nextPermission !== "granted") return;
+
+    const [{ publicKey }, registration] = await Promise.all([
+      api<{ publicKey: string }>("/api/notifications/push/vapid-public-key"),
+      navigator.serviceWorker.register("/sw.js"),
+    ]);
+    const subscription = await registration.pushManager.getSubscription() ?? await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: publicKeyBytes(publicKey),
+    });
+    await api("/api/notifications/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(subscription.toJSON()),
+    });
+    setPushEnabled(true);
   }
 
   return (
@@ -76,8 +115,10 @@ export function NotificationBell() {
             <strong>Notifikasi</strong>
             <button className="link-btn" onClick={markAllRead} disabled={unreadCount === 0}>Tandai semua</button>
           </div>
-          {permission === "default" && (
-            <button className="notification-permission" onClick={enableBrowserNotifications}>Aktifkan notifikasi browser</button>
+          {permission !== "unsupported" && permission !== "denied" && !pushEnabled && (
+            <button className="notification-permission" onClick={enableBrowserNotifications}>
+              {permission === "granted" ? "Aktifkan push notification" : "Aktifkan notifikasi browser"}
+            </button>
           )}
           <div className="notification-list">
             {items.length === 0 ? (

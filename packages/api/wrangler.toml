@@ -1,6 +1,7 @@
 name = "logbook-api"
 main = "src/index.ts"
 compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
 
 [assets]
 directory = "../web/dist"
@@ -21,3 +22,4 @@ new_sqlite_classes = ["NotificationHub"]
 
 [vars]
 FRONTEND_URL = "https://internship.fpkcreative.space"
+VAPID_SUBJECT = "mailto:admin@fpkcreative.space"
