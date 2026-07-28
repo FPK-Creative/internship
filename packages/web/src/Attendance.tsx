@@ -91,17 +91,20 @@ export function Attendance() {
             resolve();
           }
         },
-        () => {
+        (geoError) => {
           setStatusTone("error");
-          setStatusText("Tidak dapat mengakses lokasi. Pastikan izin lokasi diaktifkan di browser.");
-          pushToast("error", "Izin lokasi dibutuhkan untuk presensi.");
+          const message = geoError.code === geoError.TIMEOUT
+            ? "Lokasi belum didapat. Coba lagi di area dengan sinyal lebih baik."
+            : "Tidak dapat mengakses lokasi. Pastikan izin lokasi diaktifkan di browser.";
+          setStatusText(message);
+          pushToast("error", message);
           setSubmitting(null);
           resolve();
         },
         {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0,
+          enableHighAccuracy: false,
+          timeout: 8000,
+          maximumAge: 60000,
         },
       );
     });
