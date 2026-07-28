@@ -25,6 +25,7 @@ import {
 import type { Env, Database } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAuth, requireRole } from "../middleware";
+import { paginateArray } from "../pagination";
 
 export const adminRoutes = new Hono<Env>();
 
@@ -479,7 +480,14 @@ adminRoutes.delete("/internships/:id", async (c) => {
 
 adminRoutes.get("/attendance", async (c) => {
   const db = c.get("db");
-  return c.json({ attendance: await getAllAttendance(db) });
+  const studentId = asNumber(c.req.query("studentId"));
+  const items = (await getAllAttendance(db)).filter((item) => !studentId || item.siswaId === studentId);
+  const page = paginateArray(items, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+    q: c.req.query("q"),
+  }, (item) => [item.siswaNama, item.siswaEmail, item.tipe, item.statusValid ? "valid" : "tidak valid"]);
+  return c.json({ attendance: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
 });
 
 adminRoutes.get("/attendance/:id", async (c) => {
@@ -502,7 +510,14 @@ adminRoutes.delete("/attendance/:id", async (c) => {
 
 adminRoutes.get("/logbook", async (c) => {
   const db = c.get("db");
-  return c.json({ logbooks: await getAllLogbooks(db) });
+  const studentId = asNumber(c.req.query("studentId"));
+  const items = (await getAllLogbooks(db)).filter((item) => !studentId || item.siswaId === studentId);
+  const page = paginateArray(items, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+    q: c.req.query("q"),
+  }, (item) => [item.siswaNama, item.siswaEmail, item.kegiatan, item.status, item.catatanRevisi, item.output]);
+  return c.json({ logbooks: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
 });
 
 adminRoutes.patch("/logbook/:id", async (c) => {

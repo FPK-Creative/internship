@@ -52,6 +52,13 @@ export interface ProfileUpdateResponse {
   user: SafeUser;
 }
 
+export interface PaginationMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface DashboardData {
   totalJam: number;
   targetJam: number;
@@ -148,7 +155,7 @@ export interface StudentAttendanceRecord extends AttendanceRecord {
   officeRadiusMeter: number;
 }
 
-export interface AttendancePageData {
+export interface AttendancePageData extends PaginationMeta {
   office: AttendanceOfficeInfo;
   today: {
     tanggal: string;

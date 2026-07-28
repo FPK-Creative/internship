@@ -5,6 +5,7 @@ import type { Env } from "../types";
 import { requireAuth } from "../middleware";
 import { dbMiddleware } from "../db-middleware";
 import { sendLogbookWebhook } from "../discord-webhook";
+import { paginateArray } from "../pagination";
 
 export const logbookRoutes = new Hono<Env>();
 logbookRoutes.use("*", dbMiddleware);
@@ -15,7 +16,11 @@ logbookRoutes.get("/", requireAuth, async (c) => {
   const entries = await db.select().from(logbookEntries)
     .where(eq(logbookEntries.siswaId, user.id))
     .orderBy(desc(logbookEntries.createdAt));
-  return c.json({ entries });
+  const page = paginateArray(entries, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+  });
+  return c.json({ entries: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
 });
 
 logbookRoutes.post("/", requireAuth, async (c) => {

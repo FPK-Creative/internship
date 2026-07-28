@@ -7,6 +7,7 @@ import type { Env } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAnyRole, requireAuth } from "../middleware";
 import { getAllAttendance, getAllLogbooks, updateLogbookStatus } from "./admin";
+import { paginateArray } from "../pagination";
 
 export const supervisorRoutes = new Hono<Env>();
 
@@ -15,6 +16,11 @@ supervisorRoutes.use("*", requireAuth, requireAnyRole("pembimbing", "admin"));
 
 function parseId(param: string): number | null {
   const id = Number(param);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function queryId(value: string | undefined): number | null {
+  const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
@@ -40,8 +46,16 @@ supervisorRoutes.get("/logbook", async (c) => {
   const db = c.get("db");
   const assignedIds = await getAssignedSiswaIds(c);
   const items = await getAllLogbooks(db);
-  const logbooks = assignedIds ? items.filter((item) => assignedIds.includes(item.siswaId)) : items;
-  return c.json({ logbooks });
+  const studentId = queryId(c.req.query("studentId"));
+  const logbooks = items.filter((item) =>
+    (!assignedIds || assignedIds.includes(item.siswaId)) && (!studentId || item.siswaId === studentId),
+  );
+  const page = paginateArray(logbooks, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+    q: c.req.query("q"),
+  }, (item) => [item.siswaNama, item.siswaEmail, item.kegiatan, item.status, item.catatanRevisi, item.output]);
+  return c.json({ logbooks: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
 });
 
 supervisorRoutes.get("/students", async (c) => {
@@ -100,6 +114,14 @@ supervisorRoutes.get("/attendance", async (c) => {
   const db = c.get("db");
   const assignedIds = await getAssignedSiswaIds(c);
   const items = await getAllAttendance(db);
-  const attendance = assignedIds ? items.filter((item) => assignedIds.includes(item.siswaId)) : items;
-  return c.json({ attendance });
+  const studentId = queryId(c.req.query("studentId"));
+  const attendance = items.filter((item) =>
+    (!assignedIds || assignedIds.includes(item.siswaId)) && (!studentId || item.siswaId === studentId),
+  );
+  const page = paginateArray(attendance, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+    q: c.req.query("q"),
+  }, (item) => [item.siswaNama, item.siswaEmail, item.tipe, item.statusValid ? "valid" : "tidak valid"]);
+  return c.json({ attendance: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
 });

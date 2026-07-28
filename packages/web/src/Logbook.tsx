@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { api } from "./api";
-import type { LogbookEntry } from "@logbook/shared";
+import type { LogbookEntry, PaginationMeta } from "@logbook/shared";
 import { useToast } from "./toast";
+import { Pagination } from "./Pagination";
 
 export function Logbook() {
   const { pushToast } = useToast();
@@ -11,15 +12,19 @@ export function Logbook() {
   const [form, setForm] = useState({ tanggal: "", jamMulai: "", jamSelesai: "", kegiatan: "", kendala: "", solusi: "", output: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, pageSize: 10, total: 0, totalPages: 1 });
+  const [selectedEntry, setSelectedEntry] = useState<LogbookEntry | null>(null);
 
   async function load() {
     try {
-      const res = await api<{ entries: LogbookEntry[] }>("/api/logbook");
+      const res = await api<{ entries: LogbookEntry[] } & PaginationMeta>(`/api/logbook?page=${page}&pageSize=10`);
       setEntries(res.entries);
+      setMeta({ page: res.page, pageSize: res.pageSize, total: res.total, totalPages: res.totalPages });
     } catch { /* ignore */ } finally { setLoading(false); }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, [page]);
 
   async function handleSave() {
     if (!form.kegiatan.trim()) { setError("Kegiatan wajib diisi"); return; }
@@ -27,6 +32,7 @@ export function Logbook() {
     try {
       await api("/api/logbook", { method: "POST", body: JSON.stringify(form) });
       setShowForm(false);
+      setPage(1);
       setForm({ tanggal: "", jamMulai: "", jamSelesai: "", kegiatan: "", kendala: "", solusi: "", output: "" });
       await load();
       pushToast("success", "Catatan harian berhasil disimpan.");
@@ -84,7 +90,7 @@ export function Logbook() {
           </div>
         )}
         {entries.map(e => (
-          <div key={e.id} className="entry">
+          <button key={e.id} className="entry entry-button" onClick={() => setSelectedEntry(e)}>
             <div className={`dot ${e.status !== "approved" ? e.status : ""}`} />
             <div className="entry-main">
               <div className="entry-top">
@@ -96,9 +102,31 @@ export function Logbook() {
                 {e.status === "pending" ? "Menunggu paraf" : e.status === "approved" ? "Disetujui" : "Ditolak"}
               </div>
             </div>
-          </div>
+          </button>
         ))}
       </div>
+      <Pagination {...meta} disabled={loading} onPageChange={setPage} />
+
+      {selectedEntry && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card modal-card-wide">
+            <p className="section-title" style={{ marginBottom: 8 }}>Detail Logbook</p>
+            <h3 className="modal-title">{selectedEntry.tanggal}</h3>
+            <div className="detail-list">
+              <div><strong>Jam</strong><span>{selectedEntry.jamMulai || "-"}{selectedEntry.jamSelesai ? ` - ${selectedEntry.jamSelesai}` : ""}</span></div>
+              <div><strong>Kegiatan</strong><span>{selectedEntry.kegiatan}</span></div>
+              <div><strong>Kendala</strong><span>{selectedEntry.kendala || "-"}</span></div>
+              <div><strong>Solusi</strong><span>{selectedEntry.solusi || "-"}</span></div>
+              <div><strong>Output</strong><span>{selectedEntry.output || "-"}</span></div>
+              <div><strong>Status</strong><span>{selectedEntry.status}</span></div>
+              <div><strong>Catatan review</strong><span>{selectedEntry.catatanRevisi || "-"}</span></div>
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-accent" onClick={() => setSelectedEntry(null)}>Tutup</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

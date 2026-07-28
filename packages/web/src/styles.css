@@ -115,6 +115,9 @@ a{color:inherit;text-decoration:none;}
 .entry{display:flex;gap:12px;padding:13px 0;border-top:1px solid var(--line);}
 .entry:first-child{border-top:none;}
 .entry:hover .entry-desc{color:var(--ink);}
+.entry-button{
+  width:100%;background:none;border:0;text-align:left;cursor:pointer;font-family:inherit;color:inherit;
+}
 .dot{flex:0 0 8px;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--accent);}
 .dot.pending{background:var(--warn);}
 .dot.rejected{background:var(--danger);}
@@ -195,6 +198,9 @@ a{color:inherit;text-decoration:none;}
 .attendance-row{
   display:flex;justify-content:space-between;align-items:center;gap:12px;
   padding:12px 0;border-top:1px solid var(--line);
+}
+.row-button{
+  width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;cursor:pointer;font-family:inherit;color:inherit;
 }
 .attendance-row:first-child{border-top:none;}
 .attendance-row strong{display:block;font-size:13px;}
@@ -292,6 +298,8 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 .data-table td{
   padding:13px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top;
 }
+.click-row{cursor:pointer;}
+.click-row:hover td{background:var(--bg);}
 .row-actions{white-space:nowrap;text-align:right;}
 .btn-link{
   background:none;border:none;padding:0;color:var(--accent-deep);font-size:12px;font-weight:600;cursor:pointer;
@@ -305,6 +313,7 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 .record-card{
   border:1px solid var(--line);border-radius:16px;padding:14px;background:linear-gradient(180deg,#fff,#fbfaf7);
 }
+.record-button{width:100%;text-align:left;cursor:pointer;color:inherit;font-family:inherit;}
 .record-card__top{
   display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
 }
@@ -357,6 +366,10 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 .history-row:first-child{border-top:none;padding-top:0;}
 .history-row strong{display:block;font-size:13px;}
 .history-row span{display:block;color:var(--ink-soft);font-size:12px;margin-top:4px;}
+.pagination{
+  display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:14px;
+  color:var(--ink-soft);font-size:12px;
+}
 .modal-backdrop{
   position:fixed;inset:0;background:rgba(30,34,48,0.42);
   display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;
@@ -365,9 +378,17 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
   width:min(100%,420px);background:#fff;border-radius:18px;border:1px solid var(--line);
   box-shadow:var(--shadow);padding:22px;
 }
+.modal-card-wide{width:min(100%,620px);}
 .modal-title{margin:0 0 10px;font-size:18px;}
 .modal-copy{margin:0;color:var(--ink-soft);font-size:13px;line-height:1.6;}
 .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;}
+.detail-list{display:flex;flex-direction:column;gap:10px;margin-top:12px;}
+.detail-list div{border-top:1px solid var(--line);padding-top:10px;}
+.detail-list div:first-child{border-top:none;padding-top:0;}
+.detail-list strong{display:block;font-size:12px;margin-bottom:3px;}
+.detail-list span{display:block;color:var(--ink-soft);font-size:13px;line-height:1.5;white-space:pre-wrap;}
+.modal-field{display:block;margin-top:14px;}
+.modal-field span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-faint);margin-bottom:6px;}
 .profile-modal{width:min(100%,560px);}
 .toast-stack{
   position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:10px;z-index:70;

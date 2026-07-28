@@ -14,6 +14,7 @@ import {
 import type { Database, Env } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAnyRole, requireAuth, requireRole } from "../middleware";
+import { paginateArray } from "../pagination";
 
 export const studentTaskRoutes = new Hono<Env>();
 export const adminTaskRoutes = new Hono<Env>();
@@ -40,6 +41,10 @@ function asNumber(value: unknown): number | null {
     if (Number.isInteger(parsed) && parsed > 0) return parsed;
   }
   return null;
+}
+
+function queryId(value: string | undefined): number | null {
+  return asNumber(value);
 }
 
 function isTaskStatus(value: unknown): value is TaskStatus {
@@ -69,6 +74,10 @@ function normalizeTaskPayload(body: any): UpsertTaskInput | null {
 
 function normalizeStatusPayload(body: any): TaskStatus | null {
   return isTaskStatus(body?.status) ? body.status : null;
+}
+
+function taskSearch(item: TaskRecord) {
+  return [item.siswaNama, item.siswaEmail, item.title, item.description, item.priority, item.status];
 }
 
 async function getAssignedSiswaIds(db: Database, pembimbingId: number) {
@@ -199,8 +208,15 @@ studentTaskRoutes.use("*", requireAuth, requireRole("siswa"));
 studentTaskRoutes.get("/", async (c) => {
   const db = c.get("db");
   const user = c.get("user");
-  const items = (await getAllTasks(db)).filter((item) => item.siswaId === user.id);
-  return c.json({ tasks: items });
+  const status = c.req.query("status");
+  const items = (await getAllTasks(db)).filter((item) =>
+    item.siswaId === user.id && (!status || item.status === status),
+  );
+  const page = paginateArray(items, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+  });
+  return c.json({ tasks: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
 });
 
 studentTaskRoutes.get("/:id/history", async (c) => {
@@ -231,7 +247,19 @@ studentTaskRoutes.patch("/:id/status", async (c) => {
 adminTaskRoutes.use("*", dbMiddleware);
 adminTaskRoutes.use("*", requireAuth, requireRole("admin"));
 
-adminTaskRoutes.get("/", async (c) => c.json({ tasks: await getAllTasks(c.get("db")) }));
+adminTaskRoutes.get("/", async (c) => {
+  const status = c.req.query("status");
+  const studentId = queryId(c.req.query("studentId"));
+  const items = (await getAllTasks(c.get("db"))).filter((item) =>
+    (!status || item.status === status) && (!studentId || item.siswaId === studentId),
+  );
+  const page = paginateArray(items, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+    q: c.req.query("q"),
+  }, taskSearch);
+  return c.json({ tasks: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
+});
 
 adminTaskRoutes.post("/", async (c) => {
   const db = c.get("db");
@@ -287,9 +315,21 @@ supervisorTaskRoutes.use("*", requireAuth, requireAnyRole("pembimbing", "admin")
 supervisorTaskRoutes.get("/", async (c) => {
   const db = c.get("db");
   const user = c.get("user");
-  if (user.peran === "admin") return c.json({ tasks: await getAllTasks(db) });
-  const assignedIds = await getAssignedSiswaIds(db, user.id);
-  return c.json({ tasks: (await getAllTasks(db)).filter((item) => assignedIds.includes(item.siswaId)) });
+  const status = c.req.query("status");
+  const studentId = queryId(c.req.query("studentId"));
+  const allTasks = await getAllTasks(db);
+  const assignedIds = user.peran === "admin" ? null : await getAssignedSiswaIds(db, user.id);
+  const items = allTasks.filter((item) =>
+    (!assignedIds || assignedIds.includes(item.siswaId)) &&
+    (!status || item.status === status) &&
+    (!studentId || item.siswaId === studentId),
+  );
+  const page = paginateArray(items, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+    q: c.req.query("q"),
+  }, taskSearch);
+  return c.json({ tasks: page.items, page: page.page, pageSize: page.pageSize, total: page.total, totalPages: page.totalPages });
 });
 
 supervisorTaskRoutes.post("/", async (c) => {

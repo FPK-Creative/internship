@@ -9,6 +9,7 @@ import type {
   EntryStatus,
   MentorStudentSummary,
   OfficeRecord,
+  PaginationMeta,
   SafeUser,
   TaskPriority,
   TaskRecord,
@@ -16,9 +17,11 @@ import type {
   TaskStatusHistoryRecord,
 } from "@logbook/shared";
 import { useToast } from "./toast";
+import { Pagination } from "./Pagination";
 
 type BackofficeTab = "overview" | "users" | "internships" | "offices" | "attendance" | "logbook" | "tasks";
 type MentorTab = "students" | "logbook" | "attendance" | "tasks";
+type PagedTab = "attendance" | "logbook" | "tasks";
 type DeleteDialogState = {
   path: string;
   label: string;
@@ -53,6 +56,7 @@ const TASK_STATUSES: Array<{ id: TaskStatus; label: string }> = [
 ];
 
 const TASK_PRIORITIES: TaskPriority[] = ["rendah", "sedang", "tinggi"];
+const emptyMeta: PaginationMeta = { page: 1, pageSize: 10, total: 0, totalPages: 1 };
 
 const emptyUserForm = {
   nama: "",
@@ -133,6 +137,12 @@ export function Supervisor({ user }: { user: SafeUser }) {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
+  const [pages, setPages] = useState<Record<PagedTab, number>>({ attendance: 1, logbook: 1, tasks: 1 });
+  const [pageMeta, setPageMeta] = useState<Record<PagedTab, PaginationMeta>>({
+    attendance: emptyMeta,
+    logbook: emptyMeta,
+    tasks: emptyMeta,
+  });
 
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [mentorLogbooks, setMentorLogbooks] = useState<AdminLogbookRecord[]>([]);
@@ -158,6 +168,38 @@ export function Supervisor({ user }: { user: SafeUser }) {
   const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
   const [taskForm, setTaskForm] = useState(emptyTaskForm);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState>(null);
+  const [selectedAttendance, setSelectedAttendance] = useState<AdminAttendanceRecord | null>(null);
+  const [selectedLogbook, setSelectedLogbook] = useState<AdminLogbookRecord | null>(null);
+  const [selectedTask, setSelectedTask] = useState<TaskRecord | null>(null);
+
+  function setListMeta(tabName: PagedTab, meta: PaginationMeta) {
+    setPageMeta((items) => ({ ...items, [tabName]: meta }));
+  }
+
+  function buildListQuery(tabName: PagedTab, page = pages[tabName]) {
+    const params = new URLSearchParams({ page: String(page), pageSize: "10" });
+    if (search.trim()) params.set("q", search.trim());
+    if (selectedStudentId) params.set("studentId", String(selectedStudentId));
+    return params.toString();
+  }
+
+  async function loadPagedTab(tabName: PagedTab, page = pages[tabName]) {
+    const base = isAdmin ? "/api/admin" : "/api/pembimbing";
+    const query = buildListQuery(tabName, page);
+    if (tabName === "attendance") {
+      const res = await api<{ attendance: AdminAttendanceRecord[] } & PaginationMeta>(`${base}/attendance?${query}`);
+      setMentorAttendance(res.attendance);
+      setListMeta("attendance", res);
+    } else if (tabName === "logbook") {
+      const res = await api<{ logbooks: AdminLogbookRecord[] } & PaginationMeta>(`${base}/logbook?${query}`);
+      setMentorLogbooks(res.logbooks);
+      setListMeta("logbook", res);
+    } else {
+      const res = await api<{ tasks: TaskRecord[] } & PaginationMeta>(`${base}/tasks?${query}`);
+      setTaskItems(res.tasks);
+      setListMeta("tasks", res);
+    }
+  }
 
   async function loadData() {
     setLoading(true);
@@ -166,21 +208,25 @@ export function Supervisor({ user }: { user: SafeUser }) {
       if (isAdmin) {
         const [data, taskRes] = await Promise.all([
           api<AdminOverview>("/api/admin/overview"),
-          api<{ tasks: TaskRecord[] }>("/api/admin/tasks"),
+          api<{ tasks: TaskRecord[] } & PaginationMeta>("/api/admin/tasks?page=1&pageSize=10"),
         ]);
         setOverview(data);
         setTaskItems(taskRes.tasks);
+        setListMeta("tasks", taskRes);
       } else {
         const [logbookRes, attendanceRes, studentRes, taskRes] = await Promise.all([
-          api<{ logbooks: AdminLogbookRecord[] }>("/api/pembimbing/logbook"),
-          api<{ attendance: AdminAttendanceRecord[] }>("/api/pembimbing/attendance"),
+          api<{ logbooks: AdminLogbookRecord[] } & PaginationMeta>("/api/pembimbing/logbook?page=1&pageSize=10"),
+          api<{ attendance: AdminAttendanceRecord[] } & PaginationMeta>("/api/pembimbing/attendance?page=1&pageSize=10"),
           api<{ students: MentorStudentSummary[] }>("/api/pembimbing/students"),
-          api<{ tasks: TaskRecord[] }>("/api/pembimbing/tasks"),
+          api<{ tasks: TaskRecord[] } & PaginationMeta>("/api/pembimbing/tasks?page=1&pageSize=10"),
         ]);
         setMentorLogbooks(logbookRes.logbooks);
         setMentorAttendance(attendanceRes.attendance);
         setMentorStudents(studentRes.students);
         setTaskItems(taskRes.tasks);
+        setListMeta("logbook", logbookRes);
+        setListMeta("attendance", attendanceRes);
+        setListMeta("tasks", taskRes);
       }
     } catch (err: any) {
       const message = err.message || "Gagal memuat data dashboard.";
@@ -195,16 +241,26 @@ export function Supervisor({ user }: { user: SafeUser }) {
     setTab(isAdmin ? "overview" : "students");
     setSearch("");
     setSelectedStudentId(null);
+    setPages({ attendance: 1, logbook: 1, tasks: 1 });
     setTaskHistory([]);
     setHistoryTaskTitle("");
     void loadData();
   }, [isAdmin]);
 
+  useEffect(() => {
+    setPages({ attendance: 1, logbook: 1, tasks: 1 });
+  }, [search, selectedStudentId]);
+
+  useEffect(() => {
+    if (loading || !["attendance", "logbook", "tasks"].includes(tab)) return;
+    void loadPagedTab(tab as PagedTab);
+  }, [tab, pages.attendance, pages.logbook, pages.tasks, search, selectedStudentId, isAdmin, loading]);
+
   const users = overview?.users ?? [];
   const offices = overview?.offices ?? [];
   const internships = overview?.internships ?? [];
-  const allAttendance = isAdmin ? overview?.attendance ?? [] : mentorAttendance;
-  const allLogbooks = isAdmin ? overview?.logbooks ?? [] : mentorLogbooks;
+  const allAttendance = mentorAttendance;
+  const allLogbooks = mentorLogbooks;
 
   const filteredUsers = useMemo(() => {
     const term = search.toLowerCase();
@@ -240,35 +296,9 @@ export function Supervisor({ user }: { user: SafeUser }) {
     );
   }, [mentorStudents, search]);
 
-  const scopedAttendance = useMemo(() => {
-    const base = selectedStudentId ? allAttendance.filter((item) => item.siswaId === selectedStudentId) : allAttendance;
-    const term = search.toLowerCase();
-    return base.filter((item) =>
-      [item.siswaNama, item.siswaEmail, item.tipe, item.statusValid ? "valid" : "tidak valid"].some((value) =>
-        value.toLowerCase().includes(term),
-      ),
-    );
-  }, [allAttendance, search, selectedStudentId]);
-
-  const scopedLogbooks = useMemo(() => {
-    const base = selectedStudentId ? allLogbooks.filter((item) => item.siswaId === selectedStudentId) : allLogbooks;
-    const term = search.toLowerCase();
-    return base.filter((item) =>
-      [item.siswaNama, item.siswaEmail, item.kegiatan, item.status, item.catatanRevisi ?? ""].some((value) =>
-        value.toLowerCase().includes(term),
-      ),
-    );
-  }, [allLogbooks, search, selectedStudentId]);
-
-  const scopedTasks = useMemo(() => {
-    const base = selectedStudentId ? taskItems.filter((item) => item.siswaId === selectedStudentId) : taskItems;
-    const term = search.toLowerCase();
-    return base.filter((item) =>
-      [item.siswaNama, item.siswaEmail, item.title, item.description ?? "", item.priority, item.status].some((value) =>
-        value.toLowerCase().includes(term),
-      ),
-    );
-  }, [search, selectedStudentId, taskItems]);
+  const scopedAttendance = allAttendance;
+  const scopedLogbooks = allLogbooks;
+  const scopedTasks = taskItems;
 
   function resetUserEditor() {
     setEditingUserId(null);
@@ -458,7 +488,8 @@ export function Supervisor({ user }: { user: SafeUser }) {
         body: JSON.stringify({ status, catatanRevisi: catatanRevisi ?? null }),
       });
       pushToast("success", `Logbook berhasil ${status === "approved" ? "disetujui" : "ditolak"}.`);
-      await loadData();
+      setSelectedLogbook(null);
+      await loadPagedTab("logbook");
     } catch (err: any) {
       const message = err.message || "Gagal memperbarui status logbook.";
       setError(message);
@@ -475,7 +506,8 @@ export function Supervisor({ user }: { user: SafeUser }) {
       const base = isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks";
       await api(`${base}/${taskId}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
       pushToast("success", "Status tugas diperbarui.");
-      await loadData();
+      setSelectedTask(null);
+      await loadPagedTab("tasks");
     } catch (err: any) {
       const message = err.message || "Gagal memperbarui status tugas.";
       setError(message);
@@ -893,12 +925,12 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 <thead><tr><th>Siswa</th><th>Waktu</th><th>Status</th><th>Jarak</th>{isAdmin && <th />}</tr></thead>
                 <tbody>
                   {scopedAttendance.map((item) => (
-                    <tr key={item.id}>
+                    <tr key={item.id} className="click-row" onClick={() => setSelectedAttendance(item)}>
                       <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
                       <td>{item.tipe} • {formatDateTime(item.waktu)}</td>
                       <td><span className={`status-pill ${item.statusValid ? "approved" : "rejected"}`}>{item.statusValid ? "Valid" : "Tidak valid"}</span></td>
                       <td>{item.jarakMeter} m</td>
-                      {isAdmin && <td className="row-actions"><button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`)}>Hapus</button></td>}
+                      {isAdmin && <td className="row-actions"><button className="btn-link danger" onClick={(event) => { event.stopPropagation(); openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`); }}>Hapus</button></td>}
                     </tr>
                   ))}
                 </tbody>
@@ -906,13 +938,14 @@ export function Supervisor({ user }: { user: SafeUser }) {
             </div>
             <div className="mobile-only card-list">
               {scopedAttendance.map((item) => (
-                <div key={item.id} className="record-card">
+                <div key={item.id} className="record-card record-button" onClick={() => setSelectedAttendance(item)} role="button" tabIndex={0}>
                   <div className="record-card__top"><div><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></div><span className={`status-pill ${item.statusValid ? "approved" : "rejected"}`}>{item.statusValid ? "Valid" : "Review"}</span></div>
                   <div className="record-card__meta"><span>{item.tipe} • {formatDateTime(item.waktu)}</span><span>{item.jarakMeter} m</span></div>
-                  {isAdmin && <div className="record-card__actions"><button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`)}>Hapus</button></div>}
+                  {isAdmin && <div className="record-card__actions"><button className="btn-link danger" onClick={(event) => { event.stopPropagation(); openDeleteDialog(`/api/admin/attendance/${item.id}`, `presensi ${item.siswaNama}`); }}>Hapus</button></div>}
                 </div>
               ))}
             </div>
+            <Pagination {...pageMeta.attendance} disabled={submitting} onPageChange={(nextPage) => setPages((items) => ({ ...items, attendance: nextPage }))} />
           </div>
         )}
 
@@ -930,15 +963,13 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 <thead><tr><th>Siswa</th><th>Tanggal</th><th>Kegiatan</th><th>Status</th><th /></tr></thead>
                 <tbody>
                   {scopedLogbooks.map((item) => (
-                    <tr key={item.id}>
+                    <tr key={item.id} className="click-row" onClick={() => setSelectedLogbook(item)}>
                       <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
                       <td>{formatDate(item.tanggal)}<span>{item.jamMulai || "-"}{item.jamSelesai ? ` - ${item.jamSelesai}` : ""}</span></td>
                       <td>{item.kegiatan}<span>{item.catatanRevisi || item.output || "-"}</span></td>
                       <td><span className={`status-pill ${item.status}`}>{statusLabel(item.status)}</span></td>
                       <td className="row-actions">
-                        <button className="btn-link" onClick={() => void reviewLogbook(item.id, "approved", item.catatanRevisi)}>Approve</button>
-                        <button className="btn-link" onClick={() => { const note = window.prompt("Catatan revisi / alasan penolakan", item.catatanRevisi || ""); void reviewLogbook(item.id, "rejected", note); }}>Reject</button>
-                        {isAdmin && <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/logbook/${item.id}`, `logbook ${item.siswaNama}`)}>Hapus</button>}
+                        <button className="btn-link" onClick={(event) => { event.stopPropagation(); setSelectedLogbook(item); }}>Detail</button>
                       </td>
                     </tr>
                   ))}
@@ -947,17 +978,16 @@ export function Supervisor({ user }: { user: SafeUser }) {
             </div>
             <div className="mobile-only card-list">
               {scopedLogbooks.map((item) => (
-                <div key={item.id} className="record-card">
+                <div key={item.id} className="record-card record-button" onClick={() => setSelectedLogbook(item)} role="button" tabIndex={0}>
                   <div className="record-card__top"><div><strong>{item.siswaNama}</strong><span>{formatDate(item.tanggal)} • {item.jamMulai || "-"}{item.jamSelesai ? ` - ${item.jamSelesai}` : ""}</span></div><span className={`status-pill ${item.status}`}>{statusLabel(item.status)}</span></div>
                   <div className="record-card__meta"><span>{item.kegiatan}</span><span>{item.catatanRevisi || item.output || "-"}</span></div>
                   <div className="record-card__actions">
-                    <button className="btn-link" onClick={() => void reviewLogbook(item.id, "approved", item.catatanRevisi)}>Approve</button>
-                    <button className="btn-link" onClick={() => { const note = window.prompt("Catatan revisi / alasan penolakan", item.catatanRevisi || ""); void reviewLogbook(item.id, "rejected", note); }}>Reject</button>
-                    {isAdmin && <button className="btn-link danger" onClick={() => openDeleteDialog(`/api/admin/logbook/${item.id}`, `logbook ${item.siswaNama}`)}>Hapus</button>}
+                    <span className="btn-link">Detail</span>
                   </div>
                 </div>
               ))}
             </div>
+            <Pagination {...pageMeta.logbook} disabled={submitting} onPageChange={(nextPage) => setPages((items) => ({ ...items, logbook: nextPage }))} />
           </div>
         )}
 
@@ -996,19 +1026,17 @@ export function Supervisor({ user }: { user: SafeUser }) {
                 <thead><tr><th>Siswa</th><th>Tugas</th><th>Deadline</th><th>Status</th><th /></tr></thead>
                 <tbody>
                   {scopedTasks.map((item) => (
-                    <tr key={item.id}>
+                    <tr key={item.id} className="click-row" onClick={() => setSelectedTask(item)}>
                       <td><strong>{item.siswaNama}</strong><span>{item.siswaEmail}</span></td>
                       <td><strong>{item.title}</strong><span>{item.description || "-"}</span><span>Dibuat oleh {item.creatorNama}</span></td>
                       <td>{item.dueDate ? formatDate(item.dueDate) : "Tanpa deadline"}<span><span className={`status-pill ${item.priority}`}>{item.priority}</span></span></td>
                       <td>
-                        <select className="table-select" value={item.status} onChange={(e) => void updateTaskStatus(item.id, e.target.value as TaskStatus)} disabled={submitting}>
+                        <select className="table-select" value={item.status} onClick={(event) => event.stopPropagation()} onChange={(e) => void updateTaskStatus(item.id, e.target.value as TaskStatus)} disabled={submitting}>
                           {TASK_STATUSES.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
                         </select>
                       </td>
                       <td className="row-actions">
-                        <button className="btn-link" onClick={() => openTaskEditor(item)}>Edit</button>
-                        <button className="btn-link" onClick={() => void openTaskHistory(item)}>Riwayat</button>
-                        <button className="btn-link danger" onClick={() => openDeleteDialog(`${isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks"}/${item.id}`, `tugas ${item.title}`)}>Hapus</button>
+                        <button className="btn-link" onClick={(event) => { event.stopPropagation(); setSelectedTask(item); }}>Detail</button>
                       </td>
                     </tr>
                   ))}
@@ -1019,27 +1047,100 @@ export function Supervisor({ user }: { user: SafeUser }) {
 
             <div className="mobile-only card-list">
               {scopedTasks.map((item) => (
-                <div key={item.id} className="record-card">
+                <div key={item.id} className="record-card record-button" onClick={() => setSelectedTask(item)} role="button" tabIndex={0}>
                   <div className="record-card__top"><div><strong>{item.title}</strong><span>{item.siswaNama}</span></div><span className={`status-pill ${item.priority}`}>{item.priority}</span></div>
                   <div className="record-card__meta">
                     <span>{item.description || "-"}</span>
                     <span>{item.dueDate ? formatDate(item.dueDate) : "Tanpa deadline"} • {item.creatorNama}</span>
                   </div>
-                  <select className="table-select" value={item.status} onChange={(e) => void updateTaskStatus(item.id, e.target.value as TaskStatus)} disabled={submitting}>
+                  <select className="table-select" value={item.status} onClick={(event) => event.stopPropagation()} onChange={(e) => void updateTaskStatus(item.id, e.target.value as TaskStatus)} disabled={submitting}>
                     {TASK_STATUSES.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
                   </select>
                   <div className="record-card__actions">
-                    <button className="btn-link" onClick={() => openTaskEditor(item)}>Edit</button>
-                    <button className="btn-link" onClick={() => void openTaskHistory(item)}>Riwayat</button>
-                    <button className="btn-link danger" onClick={() => openDeleteDialog(`${isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks"}/${item.id}`, `tugas ${item.title}`)}>Hapus</button>
+                    <span className="btn-link">Detail</span>
                   </div>
                 </div>
               ))}
               {scopedTasks.length === 0 && <div className="empty-inline">Belum ada tugas yang cocok.</div>}
             </div>
+            <Pagination {...pageMeta.tasks} disabled={submitting} onPageChange={(nextPage) => setPages((items) => ({ ...items, tasks: nextPage }))} />
           </div>
         )}
       </div>
+
+      {selectedAttendance && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card">
+            <p className="section-title" style={{ marginBottom: 8 }}>Detail Presensi</p>
+            <h3 className="modal-title">{selectedAttendance.siswaNama}</h3>
+            <div className="detail-list">
+              <div><strong>Tipe</strong><span>{selectedAttendance.tipe}</span></div>
+              <div><strong>Waktu</strong><span>{formatDateTime(selectedAttendance.waktu)}</span></div>
+              <div><strong>Status</strong><span>{selectedAttendance.statusValid ? "Valid" : "Tidak valid"}</span></div>
+              <div><strong>Jarak</strong><span>{selectedAttendance.jarakMeter} m</span></div>
+              <div><strong>Koordinat</strong><span>{selectedAttendance.latitude}, {selectedAttendance.longitude}</span></div>
+            </div>
+            <div className="modal-actions">
+              {isAdmin && <button className="btn btn-danger" onClick={() => { openDeleteDialog(`/api/admin/attendance/${selectedAttendance.id}`, `presensi ${selectedAttendance.siswaNama}`); setSelectedAttendance(null); }}>Hapus</button>}
+              <button className="btn btn-accent" onClick={() => setSelectedAttendance(null)}>Tutup</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedLogbook && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card modal-card-wide">
+            <p className="section-title" style={{ marginBottom: 8 }}>Detail Logbook</p>
+            <h3 className="modal-title">{selectedLogbook.siswaNama}</h3>
+            <div className="detail-list">
+              <div><strong>Tanggal</strong><span>{formatDate(selectedLogbook.tanggal)}</span></div>
+              <div><strong>Jam</strong><span>{selectedLogbook.jamMulai || "-"}{selectedLogbook.jamSelesai ? ` - ${selectedLogbook.jamSelesai}` : ""}</span></div>
+              <div><strong>Kegiatan</strong><span>{selectedLogbook.kegiatan}</span></div>
+              <div><strong>Kendala</strong><span>{selectedLogbook.kendala || "-"}</span></div>
+              <div><strong>Solusi</strong><span>{selectedLogbook.solusi || "-"}</span></div>
+              <div><strong>Output</strong><span>{selectedLogbook.output || "-"}</span></div>
+              <div><strong>Status</strong><span>{statusLabel(selectedLogbook.status)}</span></div>
+              <div><strong>Catatan review</strong><span>{selectedLogbook.catatanRevisi || "-"}</span></div>
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-outline" onClick={() => setSelectedLogbook(null)} disabled={submitting}>Tutup</button>
+              <button className="btn btn-accent" onClick={() => void reviewLogbook(selectedLogbook.id, "approved", selectedLogbook.catatanRevisi)} disabled={submitting}>Approve</button>
+              <button className="btn btn-accent" onClick={() => { const note = window.prompt("Catatan revisi / alasan penolakan", selectedLogbook.catatanRevisi || ""); void reviewLogbook(selectedLogbook.id, "rejected", note); }} disabled={submitting}>Reject</button>
+              {isAdmin && <button className="btn btn-danger" onClick={() => { openDeleteDialog(`/api/admin/logbook/${selectedLogbook.id}`, `logbook ${selectedLogbook.siswaNama}`); setSelectedLogbook(null); }} disabled={submitting}>Hapus</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedTask && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card modal-card-wide">
+            <p className="section-title" style={{ marginBottom: 8 }}>Detail Tugas</p>
+            <h3 className="modal-title">{selectedTask.title}</h3>
+            <div className="detail-list">
+              <div><strong>Siswa</strong><span>{selectedTask.siswaNama}</span></div>
+              <div><strong>Status</strong><span>{TASK_STATUSES.find((item) => item.id === selectedTask.status)?.label}</span></div>
+              <div><strong>Prioritas</strong><span>{selectedTask.priority}</span></div>
+              <div><strong>Deadline</strong><span>{selectedTask.dueDate ? formatDate(selectedTask.dueDate) : "Tanpa deadline"}</span></div>
+              <div><strong>Pembuat</strong><span>{selectedTask.creatorNama}</span></div>
+              <div><strong>Deskripsi</strong><span>{selectedTask.description || "-"}</span></div>
+            </div>
+            <label className="modal-field">
+              <span>Status</span>
+              <select className="table-select" value={selectedTask.status} onChange={(e) => void updateTaskStatus(selectedTask.id, e.target.value as TaskStatus)} disabled={submitting}>
+                {TASK_STATUSES.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}
+              </select>
+            </label>
+            <div className="modal-actions">
+              <button className="btn btn-outline" onClick={() => setSelectedTask(null)} disabled={submitting}>Tutup</button>
+              <button className="btn btn-outline" onClick={() => { openTaskEditor(selectedTask); setSelectedTask(null); }} disabled={submitting}>Edit</button>
+              <button className="btn btn-accent" onClick={() => { void openTaskHistory(selectedTask); setSelectedTask(null); }} disabled={submitting}>Riwayat</button>
+              <button className="btn btn-danger" onClick={() => { openDeleteDialog(`${isAdmin ? "/api/admin/tasks" : "/api/pembimbing/tasks"}/${selectedTask.id}`, `tugas ${selectedTask.title}`); setSelectedTask(null); }} disabled={submitting}>Hapus</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {historyTaskTitle && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">

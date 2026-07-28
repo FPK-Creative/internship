@@ -14,6 +14,7 @@ import type { Env, Database } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAuth, requireRole } from "../middleware";
 import { sendAttendanceWebhook } from "../discord-webhook";
+import { paginateArray } from "../pagination";
 
 export const attendanceRoutes = new Hono<Env>();
 
@@ -60,12 +61,17 @@ async function getStudentAttendance(db: Database, siswaId: number) {
   return items;
 }
 
-async function buildAttendancePage(db: Database, siswaId: number): Promise<AttendancePageData | null> {
+async function buildAttendancePage(
+  db: Database,
+  siswaId: number,
+  query: { page?: string | null; pageSize?: string | null },
+): Promise<AttendancePageData | null> {
   const office = await resolveOffice(db, siswaId);
   if (!office) return null;
 
   const items = await getStudentAttendance(db, siswaId);
-  const recentAttendance: StudentAttendanceRecord[] = items.slice(0, 10).map((item) => ({
+  const page = paginateArray(items, query);
+  const recentAttendance: StudentAttendanceRecord[] = page.items.map((item) => ({
     ...item,
     officeNama: office.nama,
     officeRadiusMeter: office.radiusMeter,
@@ -90,13 +96,20 @@ async function buildAttendancePage(db: Database, siswaId: number): Promise<Atten
       records: todayRecords,
     },
     recentAttendance,
+    page: page.page,
+    pageSize: page.pageSize,
+    total: page.total,
+    totalPages: page.totalPages,
   };
 }
 
 attendanceRoutes.get("/", async (c) => {
   const db = c.get("db");
   const user = c.get("user");
-  const page = await buildAttendancePage(db, user.id);
+  const page = await buildAttendancePage(db, user.id, {
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+  });
   if (!page) {
     return c.json({ error: "Lokasi kantor belum dikonfigurasi. Hubungi admin." }, 409);
   }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { AttendancePageData, AttendanceType, StudentAttendanceRecord } from "@logbook/shared";
 import { useToast } from "./toast";
+import { Pagination } from "./Pagination";
 
 type StatusTone = "idle" | "loading" | "success" | "error";
 
@@ -23,6 +24,8 @@ export function Attendance() {
   const [statusTone, setStatusTone] = useState<StatusTone>("idle");
   const [statusText, setStatusText] = useState('Tekan "Absen Masuk" untuk mendeteksi lokasi kamu.');
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [selectedAttendance, setSelectedAttendance] = useState<StudentAttendanceRecord | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000);
@@ -33,7 +36,7 @@ export function Attendance() {
     setLoading(true);
     setError("");
     try {
-      const res = await api<AttendancePageData>("/api/attendance");
+      const res = await api<AttendancePageData>(`/api/attendance?page=${page}&pageSize=10`);
       setData(res);
     } catch (err: any) {
       setError(err.message || "Gagal memuat data presensi.");
@@ -44,7 +47,7 @@ export function Attendance() {
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [page]);
 
   async function submitAttendance(tipe: AttendanceType, coords: GeolocationCoordinates) {
     const res = await api<{ record: StudentAttendanceRecord }>("/api/attendance", {
@@ -157,7 +160,7 @@ export function Attendance() {
           <div className="empty-log">Belum ada presensi hari ini.</div>
         )}
         {!loading && data?.today.records.map((item) => (
-          <div key={item.id} className="attendance-row">
+          <button key={item.id} className="attendance-row row-button" onClick={() => setSelectedAttendance(item)}>
             <div>
               <strong>{item.tipe === "masuk" ? "Masuk" : "Keluar"}</strong>
               <span>{formatDateTime(item.waktu)}</span>
@@ -165,7 +168,7 @@ export function Attendance() {
             <span className={`status-pill ${item.statusValid ? "approved" : "rejected"}`}>
               {item.statusValid ? `${item.jarakMeter} m` : `Review ${item.jarakMeter} m`}
             </span>
-          </div>
+          </button>
         ))}
       </div>
 
@@ -175,7 +178,7 @@ export function Attendance() {
           <div className="empty-log">Belum ada riwayat presensi.</div>
         )}
         {!loading && data?.recentAttendance.map((item) => (
-          <div key={item.id} className="attendance-row">
+          <button key={item.id} className="attendance-row row-button" onClick={() => setSelectedAttendance(item)}>
             <div>
               <strong>{item.tipe === "masuk" ? "Masuk" : "Keluar"} • {item.officeNama}</strong>
               <span>{formatDateTime(item.waktu)}</span>
@@ -183,9 +186,29 @@ export function Attendance() {
             <span className={`status-pill ${item.statusValid ? "approved" : "rejected"}`}>
               {item.statusValid ? "Valid" : "Perlu tinjau"}
             </span>
-          </div>
+          </button>
         ))}
       </div>
+      {data && <Pagination page={data.page} total={data.total} totalPages={data.totalPages} disabled={loading} onPageChange={setPage} />}
+
+      {selectedAttendance && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card">
+            <p className="section-title" style={{ marginBottom: 8 }}>Detail Presensi</p>
+            <h3 className="modal-title">{selectedAttendance.tipe === "masuk" ? "Masuk" : "Keluar"}</h3>
+            <div className="detail-list">
+              <div><strong>Waktu</strong><span>{formatDateTime(selectedAttendance.waktu)}</span></div>
+              <div><strong>Office</strong><span>{selectedAttendance.officeNama}</span></div>
+              <div><strong>Jarak</strong><span>{selectedAttendance.jarakMeter} m dari radius {selectedAttendance.officeRadiusMeter} m</span></div>
+              <div><strong>Status</strong><span>{selectedAttendance.statusValid ? "Valid" : "Perlu tinjau"}</span></div>
+              <div><strong>Koordinat</strong><span>{selectedAttendance.latitude}, {selectedAttendance.longitude}</span></div>
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-accent" onClick={() => setSelectedAttendance(null)}>Tutup</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
