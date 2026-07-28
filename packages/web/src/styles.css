@@ -359,6 +359,7 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
 .kanban-task h3{margin:0;font-size:13px;line-height:1.35;}
 .kanban-task p{margin:8px 0 0;color:var(--ink-soft);font-size:12px;line-height:1.45;}
 .kanban-task__meta{display:flex;flex-direction:column;gap:4px;margin-top:10px;color:var(--ink-faint);font-size:11px;}
+.kanban-mobile-status{display:none;}
 .history-list{display:flex;flex-direction:column;gap:10px;margin-top:12px;}
 .history-row{border-top:1px solid var(--line);padding-top:10px;}
 .history-row:first-child{border-top:none;padding-top:0;}
@@ -419,6 +420,7 @@ footer.note{padding:14px 24px 22px;font-size:11px;color:var(--ink-faint);border-
   .tab-content{padding:18px;}
   .desktop-only{display:none;}
   .mobile-only{display:block;}
+  .kanban-mobile-status{display:block;margin-top:12px;}
   .record-card__top,.student-card__top{flex-direction:column;}
   .header{align-items:flex-start;}
   .header-actions{align-self:flex-start;}

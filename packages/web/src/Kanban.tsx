@@ -119,6 +119,14 @@ export function Kanban() {
                       <span>{formatDate(task.dueDate)}</span>
                       <span>Dari {task.creatorNama}</span>
                     </div>
+                    <select
+                      className="kanban-mobile-status table-select"
+                      value={task.status}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={(event) => void moveTask(task, event.target.value as TaskStatus)}
+                    >
+                      {COLUMNS.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}
+                    </select>
                   </article>
                 ))}
               </div>
