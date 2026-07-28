@@ -119,18 +119,6 @@ export function Kanban() {
                       <span>{formatDate(task.dueDate)}</span>
                       <span>Dari {task.creatorNama}</span>
                     </div>
-                    <div className="kanban-status-actions">
-                      {COLUMNS.map((target) => (
-                        <button
-                          key={target.id}
-                          className={`btn-link ${task.status === target.id ? "muted" : ""}`}
-                          onClick={(event) => { event.stopPropagation(); void moveTask(task, target.id); }}
-                          disabled={task.status === target.id}
-                        >
-                          {target.label}
-                        </button>
-                      ))}
-                    </div>
                   </article>
                 ))}
               </div>

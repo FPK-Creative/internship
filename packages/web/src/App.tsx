@@ -44,7 +44,7 @@ function Content() {
         <nav className="tabs" role="tablist">
           {(["ringkasan", "catatan", "presensi", "kanban"] as const).map(t => (
             <button key={t} className={`tab-btn ${tab === t ? "active" : ""}`} role="tab" aria-selected={tab === t}
-              onClick={() => setTab(t)}>{t === "ringkasan" ? "Ringkasan" : t === "catatan" ? "Catatan Harian" : t === "presensi" ? "Presensi" : "Kanban"}</button>
+              onClick={() => setTab(t)}>{t === "ringkasan" ? "Ringkasan" : t === "catatan" ? "Catatan Harian" : t === "presensi" ? "Presensi" : "Task"}</button>
           ))}
         </nav>
 
