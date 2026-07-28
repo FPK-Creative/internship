@@ -229,6 +229,53 @@
 
   footer.note{ padding:14px 24px 22px; font-size:11px; color:var(--ink-faint); border-top:1px solid var(--line); }
 
+  /* ---------- KANBAN ---------- */
+  .kanban-scroll{
+    display:flex; gap:12px; overflow-x:auto; margin:0 -24px; padding:2px 24px 10px;
+    scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch;
+  }
+  .kanban-scroll::-webkit-scrollbar{ height:5px; }
+  .kanban-scroll::-webkit-scrollbar-thumb{ background:var(--line); border-radius:4px; }
+  .kanban-col{
+    flex:0 0 200px; scroll-snap-align:start; background:var(--bg);
+    border-radius:var(--radius-md); padding:10px; display:flex; flex-direction:column;
+    min-height:120px; transition:background .15s ease;
+  }
+  .kanban-col.drag-over{ background:var(--accent-soft); }
+  .kanban-col-head{ display:flex; align-items:center; justify-content:space-between; padding:2px 4px 10px; }
+  .kanban-col-title{ font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; display:flex; align-items:center; gap:6px; }
+  .kanban-col-title .dot{ width:7px; height:7px; border-radius:50%; margin-top:0; flex:0 0 7px; }
+  .kanban-col-title .dot.backlog{ background:#9CA3AF; }
+  .kanban-col-title .dot.progress{ background:#3B6FB0; }
+  .kanban-col-title .dot.review{ background:var(--warn); }
+  .kanban-col-title .dot.done{ background:var(--accent); }
+  .kanban-col-title .dot.blocker{ background:var(--danger); }
+  .kanban-count{
+    font-size:10.5px; color:var(--ink-faint); background:#fff; border-radius:20px;
+    padding:1px 7px; font-weight:600;
+  }
+  .kanban-cards{ display:flex; flex-direction:column; gap:8px; min-height:36px; }
+  .kanban-card{
+    background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 11px;
+    cursor:grab; box-shadow:0 1px 2px rgba(30,34,48,0.05); transition:box-shadow .15s ease, opacity .15s ease;
+  }
+  .kanban-card:active{ cursor:grabbing; }
+  .kanban-card:hover{ box-shadow:0 3px 8px rgba(30,34,48,0.1); }
+  .kanban-card.dragging{ opacity:0.4; }
+  .kanban-card-title{ font-size:12.5px; font-weight:600; margin:0 0 4px; line-height:1.4; }
+  .kanban-card-meta{ display:flex; align-items:center; justify-content:space-between; }
+  .kanban-card-date{ font-size:10.5px; color:var(--ink-faint); }
+  .kanban-tag{ font-size:9.5px; font-weight:700; text-transform:uppercase; padding:2px 6px; border-radius:5px; }
+  .kanban-tag.tinggi{ background:var(--danger-soft); color:var(--danger); }
+  .kanban-tag.sedang{ background:var(--warn-soft); color:var(--warn); }
+  .kanban-tag.rendah{ background:var(--accent-soft); color:var(--accent-deep); }
+  .kanban-add{
+    background:none; border:1px dashed var(--ink-faint); border-radius:8px; color:var(--ink-faint);
+    font-size:12px; padding:8px; margin-top:8px; cursor:pointer; width:100%;
+  }
+  .kanban-add:hover{ color:var(--ink-soft); border-color:var(--ink-soft); }
+  .kanban-hint{ font-size:11px; color:var(--ink-faint); padding:0 4px 4px; }
+
   /* ---------- PEMBIMBING: STUDENT LIST ---------- */
   .student-card{ display:flex; align-items:center; gap:12px; padding:13px 0; border-top:1px solid var(--line); cursor:pointer; }
   .student-card:first-child{ border-top:none; }
@@ -338,6 +385,7 @@
     <button class="tab-btn active" role="tab" aria-selected="true" data-tab="ringkasan" type="button">Ringkasan</button>
     <button class="tab-btn" role="tab" aria-selected="false" data-tab="catatan" type="button">Catatan Harian</button>
     <button class="tab-btn" role="tab" aria-selected="false" data-tab="presensi" type="button">Presensi</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-tab="kanban" type="button">Kanban</button>
   </nav>
 
   <!-- RINGKASAN -->
@@ -418,6 +466,15 @@
     <div class="today-log" id="todayLog">
       <div class="empty-log">Belum ada presensi hari ini.</div>
     </div>
+  </section>
+
+  <!-- KANBAN -->
+  <section id="kanban" class="tab-content">
+    <div class="section-head">
+      <p class="section-title" style="margin:0;">Papan Tugas</p>
+    </div>
+    <p class="kanban-hint">Geser kartu antar kolom untuk mengubah status tugas.</p>
+    <div class="kanban-scroll" id="kanbanScroll"></div>
   </section>
 
   <footer class="note">Lokasi kantor pada peta adalah contoh. Presensi dianggap sah bila berada dalam radius 100 m dari titik kantor.</footer>
@@ -750,6 +807,8 @@
     document.getElementById('btnMasuk').disabled = false;
     document.getElementById('btnKeluar').disabled = true;
     setStatus('', 'Tekan "Absen Masuk" untuk mendeteksi lokasi kamu.');
+
+    renderKanban();
   }
 
   // ---------- ADD FORM ----------
@@ -925,6 +984,109 @@
     document.getElementById('pembimbingList').style.display = 'block';
     renderStudentList();
   });
+
+  // ---------- KANBAN BOARD ----------
+  const KANBAN_COLUMNS = [
+    { id:'backlog',  label:'Backlog',     dot:'backlog' },
+    { id:'progress', label:'In Progress', dot:'progress' },
+    { id:'review',   label:'Review',      dot:'review' },
+    { id:'done',     label:'Done',        dot:'done' },
+    { id:'blocker',  label:'Blocker',     dot:'blocker' }
+  ];
+
+  let kanbanTasks = [
+    { id:'k1', title:'Setup environment project dashboard', desc:'Install dependencies & baca README', priority:'sedang', date:'15 Jul', col:'done' },
+    { id:'k2', title:'Buat komponen tabel data', desc:'Pakai komponen tabel dari desain yang disepakati', priority:'tinggi', date:'16 Jul', col:'done' },
+    { id:'k3', title:'Integrasi API dashboard', desc:'Sambungkan komponen ke API dummy', priority:'tinggi', date:'17 Jul', col:'review' },
+    { id:'k4', title:'Perbaikan tampilan mobile', desc:'Sesuaikan layout untuk layar kecil', priority:'sedang', date:'18 Jul', col:'progress' },
+    { id:'k5', title:'Dokumentasi komponen', desc:'Tulis catatan penggunaan komponen untuk tim', priority:'rendah', date:'-', col:'backlog' },
+    { id:'k6', title:'Akses server staging belum ada', desc:'Menunggu kredensial dari tim infra', priority:'tinggi', date:'-', col:'blocker' }
+  ];
+
+  let draggedTaskId = null;
+
+  function renderKanban(){
+    const scrollEl = document.getElementById('kanbanScroll');
+    scrollEl.innerHTML = '';
+
+    KANBAN_COLUMNS.forEach(col => {
+      const tasks = kanbanTasks.filter(t => t.col === col.id);
+
+      const colEl = document.createElement('div');
+      colEl.className = 'kanban-col';
+      colEl.dataset.col = col.id;
+
+      colEl.innerHTML = `
+        <div class="kanban-col-head">
+          <span class="kanban-col-title"><span class="dot ${col.dot}"></span>${col.label}</span>
+          <span class="kanban-count">${tasks.length}</span>
+        </div>
+        <div class="kanban-cards" data-col="${col.id}"></div>
+        ${col.id === 'backlog' ? '<button class="kanban-add" type="button" id="kanbanAddBtn">+ Tambah Tugas</button>' : ''}
+      `;
+
+      const cardsEl = colEl.querySelector('.kanban-cards');
+      if(!tasks.length){
+        cardsEl.innerHTML = `<div class="empty-state" style="padding:16px 4px;"><p style="font-size:11.5px;">Belum ada tugas</p></div>`;
+      } else {
+        tasks.forEach(t => cardsEl.appendChild(buildKanbanCard(t)));
+      }
+
+      cardsEl.addEventListener('dragover', e => {
+        e.preventDefault();
+        colEl.classList.add('drag-over');
+      });
+      cardsEl.addEventListener('dragleave', () => colEl.classList.remove('drag-over'));
+      cardsEl.addEventListener('drop', e => {
+        e.preventDefault();
+        colEl.classList.remove('drag-over');
+        if(!draggedTaskId) return;
+        const task = kanbanTasks.find(t => t.id === draggedTaskId);
+        if(task && task.col !== col.id){
+          task.col = col.id;
+          showToast(`Dipindahkan ke ${col.label}`);
+          renderKanban();
+        }
+      });
+
+      scrollEl.appendChild(colEl);
+    });
+
+    const addBtn = document.getElementById('kanbanAddBtn');
+    if(addBtn) addBtn.addEventListener('click', addKanbanTask);
+  }
+
+  function buildKanbanCard(t){
+    const card = document.createElement('div');
+    card.className = 'kanban-card';
+    card.draggable = true;
+    card.dataset.id = t.id;
+    card.innerHTML = `
+      <p class="kanban-card-title">${t.title}</p>
+      <div class="kanban-card-meta">
+        <span class="kanban-card-date mono">${t.date}</span>
+        <span class="kanban-tag ${t.priority}">${t.priority}</span>
+      </div>
+    `;
+    card.addEventListener('dragstart', () => {
+      draggedTaskId = t.id;
+      card.classList.add('dragging');
+    });
+    card.addEventListener('dragend', () => card.classList.remove('dragging'));
+    return card;
+  }
+
+  function addKanbanTask(){
+    const title = prompt('Judul tugas baru:');
+    if(!title || !title.trim()) return;
+    kanbanTasks.unshift({
+      id: 'knew' + Date.now(),
+      title: title.trim(),
+      desc:'', priority:'sedang', date:'-', col:'backlog'
+    });
+    renderKanban();
+    showToast('Tugas ditambahkan ke Backlog');
+  }
 </script>
 </body>
 </html>
