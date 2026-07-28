@@ -18,6 +18,9 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationRecord[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
+    "Notification" in window ? Notification.permission : "unsupported",
+  );
 
   useEffect(() => {
     api<NotificationsResponse>("/api/notifications?pageSize=10").then((data) => {
@@ -29,8 +32,12 @@ export function NotificationBell() {
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
       if (data.type !== "notification") return;
+      const notification = data.notification as NotificationRecord;
       setItems((current) => [data.notification, ...current.filter((item) => item.id !== data.notification.id)].slice(0, 10));
       setUnreadCount((count) => count + 1);
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(notification.title, { body: notification.body });
+      }
     };
     return () => ws.close();
   }, []);
@@ -52,6 +59,11 @@ export function NotificationBell() {
     setUnreadCount(0);
   }
 
+  async function enableBrowserNotifications() {
+    if (!("Notification" in window) || Notification.permission === "denied") return;
+    setPermission(await Notification.requestPermission());
+  }
+
   return (
     <div className="notification-wrap">
       <button className="notification-btn" onClick={() => setOpen((value) => !value)} aria-label="Notifikasi">
@@ -64,6 +76,9 @@ export function NotificationBell() {
             <strong>Notifikasi</strong>
             <button className="link-btn" onClick={markAllRead} disabled={unreadCount === 0}>Tandai semua</button>
           </div>
+          {permission === "default" && (
+            <button className="notification-permission" onClick={enableBrowserNotifications}>Aktifkan notifikasi browser</button>
+          )}
           <div className="notification-list">
             {items.length === 0 ? (
               <p className="notification-empty">Belum ada notifikasi.</p>
