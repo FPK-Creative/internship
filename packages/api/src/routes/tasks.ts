@@ -15,6 +15,7 @@ import type { Database, Env } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAnyRole, requireAuth, requireRole } from "../middleware";
 import { paginateArray } from "../pagination";
+import { createNotification, taskAssignedNotification, taskStatusChangedNotification } from "../notifications";
 
 export const studentTaskRoutes = new Hono<Env>();
 export const adminTaskRoutes = new Hono<Env>();
@@ -241,7 +242,17 @@ studentTaskRoutes.patch("/:id/status", async (c) => {
   if (!task) return c.json({ error: "Tugas tidak ditemukan" }, 404);
   if (task.siswaId !== user.id) return c.json({ error: "Tugas ini bukan milik Anda" }, 403);
 
-  return c.json({ task: await updateTaskStatus(db, id, user.id, status) });
+  const updated = await updateTaskStatus(db, id, user.id, status);
+  if (task.status !== status) {
+    c.executionCtx.waitUntil(createNotification(db, c.env, taskStatusChangedNotification({
+      creatorId: task.createdBy,
+      actorId: user.id,
+      taskId: task.id,
+      title: task.title,
+      status,
+    })).catch((error) => console.error("Failed to create task status notification", error)));
+  }
+  return c.json({ task: updated });
 });
 
 adminTaskRoutes.use("*", dbMiddleware);
@@ -268,7 +279,15 @@ adminTaskRoutes.post("/", async (c) => {
   if (!payload) return c.json({ error: "Data tugas tidak valid" }, 400);
   const studentError = await assertTaskStudent(db, payload.siswaId);
   if (studentError) return c.json({ error: studentError }, 400);
-  return c.json({ task: await createTask(db, user.id, payload) }, 201);
+  const task = await createTask(db, user.id, payload);
+  if (task) {
+    c.executionCtx.waitUntil(createNotification(db, c.env, taskAssignedNotification({
+      siswaId: task.siswaId,
+      taskId: task.id,
+      title: task.title,
+    })).catch((error) => console.error("Failed to create task notification", error)));
+  }
+  return c.json({ task }, 201);
 });
 
 adminTaskRoutes.patch("/:id", async (c) => {
@@ -342,7 +361,15 @@ supervisorTaskRoutes.post("/", async (c) => {
   if (user.peran !== "admin" && !(await getAssignedSiswaIds(db, user.id)).includes(payload.siswaId)) {
     return c.json({ error: "Siswa ini bukan bimbingan Anda" }, 403);
   }
-  return c.json({ task: await createTask(db, user.id, payload) }, 201);
+  const task = await createTask(db, user.id, payload);
+  if (task) {
+    c.executionCtx.waitUntil(createNotification(db, c.env, taskAssignedNotification({
+      siswaId: task.siswaId,
+      taskId: task.id,
+      title: task.title,
+    })).catch((error) => console.error("Failed to create task notification", error)));
+  }
+  return c.json({ task }, 201);
 });
 
 supervisorTaskRoutes.patch("/:id", async (c) => {

@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { eq, desc, sql } from "drizzle-orm";
-import { logbookEntries } from "@logbook/shared";
+import { internships, logbookEntries } from "@logbook/shared";
 import type { Env } from "../types";
 import { requireAuth } from "../middleware";
 import { dbMiddleware } from "../db-middleware";
 import { sendLogbookWebhook } from "../discord-webhook";
 import { paginateArray } from "../pagination";
+import { createNotification, logbookSubmittedNotification } from "../notifications";
 
 export const logbookRoutes = new Hono<Env>();
 logbookRoutes.use("*", dbMiddleware);
@@ -44,6 +45,14 @@ logbookRoutes.post("/", requireAuth, async (c) => {
       console.error("Failed to send logbook Discord webhook", error);
     }),
   );
+  const mentors = await db.select().from(internships).where(eq(internships.siswaId, user.id));
+  for (const mentor of mentors) {
+    c.executionCtx.waitUntil(createNotification(db, c.env, logbookSubmittedNotification({
+      pembimbingId: mentor.pembimbingId,
+      entryId: entry.id,
+      siswaNama: user.nama,
+    })).catch((error) => console.error("Failed to create logbook notification", error)));
+  }
 
   return c.json({ entry }, 201);
 });

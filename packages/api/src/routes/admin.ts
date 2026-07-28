@@ -26,6 +26,7 @@ import type { Env, Database } from "../types";
 import { dbMiddleware } from "../db-middleware";
 import { requireAuth, requireRole } from "../middleware";
 import { paginateArray } from "../pagination";
+import { createNotification, logbookReviewedNotification } from "../notifications";
 
 export const adminRoutes = new Hono<Env>();
 
@@ -531,6 +532,13 @@ adminRoutes.patch("/logbook/:id", async (c) => {
   if (!entry) return c.json({ error: "Catatan logbook tidak ditemukan" }, 404);
 
   const updated = await updateLogbookStatus(db, id, user.id, payload);
+  if (updated) {
+    c.executionCtx.waitUntil(createNotification(db, c.env, logbookReviewedNotification({
+      siswaId: updated.siswaId,
+      entryId: updated.id,
+      status: updated.status,
+    })).catch((error) => console.error("Failed to create logbook review notification", error)));
+  }
   return c.json({ logbook: updated });
 });
 

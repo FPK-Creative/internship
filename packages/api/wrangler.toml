@@ -11,5 +11,13 @@ binding = "DB"
 database_name = "logbook-db"
 database_id = "ed6a01ff-c294-44d4-abe9-28e029b2e9c1"
 
+[[durable_objects.bindings]]
+name = "NOTIFICATION_HUB"
+class_name = "NotificationHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NotificationHub"]
+
 [vars]
 FRONTEND_URL = "https://internship.fpkcreative.space"

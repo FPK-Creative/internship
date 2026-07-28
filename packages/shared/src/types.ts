@@ -3,6 +3,7 @@ export type EntryStatus = "pending" | "approved" | "rejected";
 export type AttendanceType = "masuk" | "keluar";
 export type TaskStatus = "backlog" | "progress" | "review" | "done" | "blocked";
 export type TaskPriority = "rendah" | "sedang" | "tinggi";
+export type NotificationKind = "task_assigned" | "task_status_changed" | "logbook_submitted" | "logbook_reviewed";
 export const DEFAULT_OFFICE_RADIUS_M = 100;
 
 export interface SafeUser {
@@ -126,6 +127,22 @@ export interface TaskStatusHistoryRecord {
   actorId: number;
   actorNama: string;
   createdAt: number;
+}
+
+export interface NotificationRecord {
+  id: number;
+  userId: number;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  href: string | null;
+  readAt: number | null;
+  createdAt: number;
+}
+
+export interface NotificationsResponse extends PaginationMeta {
+  notifications: NotificationRecord[];
+  unreadCount: number;
 }
 
 export interface UpsertTaskInput {

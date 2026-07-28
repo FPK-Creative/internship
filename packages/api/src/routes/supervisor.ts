@@ -8,6 +8,7 @@ import { dbMiddleware } from "../db-middleware";
 import { requireAnyRole, requireAuth } from "../middleware";
 import { getAllAttendance, getAllLogbooks, updateLogbookStatus } from "./admin";
 import { paginateArray } from "../pagination";
+import { createNotification, logbookReviewedNotification } from "../notifications";
 
 export const supervisorRoutes = new Hono<Env>();
 
@@ -107,6 +108,13 @@ supervisorRoutes.patch("/logbook/:id", async (c) => {
   }
 
   const updated = await updateLogbookStatus(db, id, user.id, payload);
+  if (updated) {
+    c.executionCtx.waitUntil(createNotification(db, c.env, logbookReviewedNotification({
+      siswaId: updated.siswaId,
+      entryId: updated.id,
+      status: updated.status,
+    })).catch((error) => console.error("Failed to create logbook review notification", error)));
+  }
   return c.json({ logbook: updated });
 });
 

@@ -8,6 +8,7 @@ import { Kanban } from "./Kanban";
 import { Supervisor } from "./Supervisor";
 import { ToastProvider } from "./toast";
 import { ProfileDialog } from "./ProfileDialog";
+import { NotificationBell } from "./NotificationBell";
 
 function Content() {
   const { user, loading, logout } = useAuth();
@@ -36,6 +37,7 @@ function Content() {
             </div>
           </div>
           <div className="header-actions">
+            <NotificationBell />
             <button className="logout-btn" onClick={() => setProfileOpen(true)}>Profile</button>
             <button className="logout-btn" onClick={logout}>Keluar</button>
           </div>
@@ -70,6 +72,7 @@ function Content() {
           </div>
         </div>
         <div className="header-actions">
+          <NotificationBell />
           <button className="logout-btn" onClick={() => setProfileOpen(true)}>Profile</button>
           <button className="logout-btn" onClick={logout}>Keluar</button>
         </div>
