@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NotificationRecord, NotificationsResponse } from "@logbook/shared";
 import { api } from "./api";
 
@@ -22,26 +22,39 @@ export function NotificationBell() {
     "Notification" in window ? Notification.permission : "unsupported",
   );
   const [pushEnabled, setPushEnabled] = useState(false);
+  const pushEnabledRef = useRef(false);
 
   useEffect(() => {
+    pushEnabledRef.current = pushEnabled;
+  }, [pushEnabled]);
+
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let cancelled = false;
+
     api<NotificationsResponse>("/api/notifications?pageSize=10").then((data) => {
+      if (cancelled) return;
       setItems(data.notifications);
       setUnreadCount(data.unreadCount);
+
+      ws = new WebSocket(liveUrl());
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.type !== "notification") return;
+        const notification = data.notification as NotificationRecord;
+        setItems((current) => [data.notification, ...current.filter((item) => item.id !== data.notification.id)].slice(0, 10));
+        setUnreadCount((count) => count + 1);
+        if (!pushEnabledRef.current && "Notification" in window && Notification.permission === "granted") {
+          new Notification(notification.title, { body: notification.body });
+        }
+      };
     }).catch(() => {});
 
-    const ws = new WebSocket(liveUrl());
-    ws.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      if (data.type !== "notification") return;
-      const notification = data.notification as NotificationRecord;
-      setItems((current) => [data.notification, ...current.filter((item) => item.id !== data.notification.id)].slice(0, 10));
-      setUnreadCount((count) => count + 1);
-      if (!pushEnabled && "Notification" in window && Notification.permission === "granted") {
-        new Notification(notification.title, { body: notification.body });
-      }
+    return () => {
+      cancelled = true;
+      ws?.close();
     };
-    return () => ws.close();
-  }, [pushEnabled]);
+  }, []);
 
   useEffect(() => {
     navigator.serviceWorker?.getRegistration("/sw.js").then(async (registration) => {
