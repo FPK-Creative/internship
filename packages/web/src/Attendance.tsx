@@ -3,6 +3,7 @@ import { api } from "./api";
 import type { AttendancePageData, AttendanceType, StudentAttendanceRecord } from "@logbook/shared";
 import { useToast } from "./toast";
 import { Pagination } from "./Pagination";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 type StatusTone = "idle" | "loading" | "success" | "error";
 
@@ -26,6 +27,7 @@ export function Attendance() {
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [selectedAttendance, setSelectedAttendance] = useState<StudentAttendanceRecord | null>(null);
+  const [pendingType, setPendingType] = useState<AttendanceType | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000);
@@ -143,13 +145,26 @@ export function Attendance() {
       )}
 
       <div className="presensi-actions">
-        <button className="btn btn-accent" onClick={() => void handleAttendance("masuk")} disabled={loading || submitting !== null || hasMasuk}>
+        <button className="btn btn-accent" onClick={() => setPendingType("masuk")} disabled={loading || submitting !== null || hasMasuk}>
           {submitting === "masuk" ? "Memproses..." : hasMasuk ? "Masuk Tercatat" : "Absen Masuk"}
         </button>
-        <button className="btn btn-outline" onClick={() => void handleAttendance("keluar")} disabled={loading || submitting !== null || hasKeluar}>
+        <button className="btn btn-outline" onClick={() => setPendingType("keluar")} disabled={loading || submitting !== null || hasKeluar}>
           {submitting === "keluar" ? "Memproses..." : hasKeluar ? "Keluar Tercatat" : "Absen Keluar"}
         </button>
       </div>
+
+      <ConfirmDialog
+        open={pendingType !== null}
+        title={pendingType === "keluar" ? "Catat presensi keluar?" : "Catat presensi masuk?"}
+        description="Lokasi perangkat akan diperiksa sebelum presensi disimpan. Pastikan kamu berada di sekitar lokasi kantor."
+        confirmLabel={pendingType === "keluar" ? "Ya, absen keluar" : "Ya, absen masuk"}
+        onCancel={() => setPendingType(null)}
+        onConfirm={() => {
+          const tipe = pendingType;
+          setPendingType(null);
+          if (tipe) void handleAttendance(tipe);
+        }}
+      />
 
       {error && <div className="panel-error" style={{ marginBottom: 16 }}>{error}</div>}
 
@@ -204,7 +219,7 @@ export function Attendance() {
               <div><strong>Koordinat</strong><span>{selectedAttendance.latitude}, {selectedAttendance.longitude}</span></div>
             </div>
             <div className="modal-actions">
-              <button className="btn btn-accent" onClick={() => setSelectedAttendance(null)}>Tutup</button>
+              <button className="btn btn-accent" type="button" onClick={() => setSelectedAttendance(null)}>Tutup</button>
             </div>
           </div>
         </div>
